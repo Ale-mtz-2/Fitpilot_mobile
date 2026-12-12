@@ -281,6 +281,8 @@ export const useWorkoutExecutionController = ({
 }: UseWorkoutExecutionControllerParams) => {
   const [openedFromStatus, setOpenedFromStatus] = useState<WorkoutStatus | null>(null);
   const [activeExecution, setActiveExecution] = useState<WorkoutExecutionDraft | null>(null);
+  // The set the client tapped (its execution key): a finished exercise waits for one to be edited.
+  const [pickedExecutionKey, setPickedExecutionKey] = useState<string | null>(null);
   const [executionInProgress, setExecutionInProgress] = useState<Record<string, boolean>>({});
   const [toastVisible, setToastVisible] = useState(false);
   const [toastConfig, setToastConfig] = useState<AuroraNoticeConfig | null>(null);
@@ -360,6 +362,7 @@ export const useWorkoutExecutionController = ({
     const isNewWorkout = loadedWorkoutIdRef.current !== workoutState.workout_log.id;
     if (isNewWorkout) {
       loadedWorkoutIdRef.current = workoutState.workout_log.id;
+      setPickedExecutionKey(null);
       setOpenedFromStatus(workoutState.workout_log.status);
       setExecutionInProgress({});
       setToastVisible(false);
@@ -634,6 +637,7 @@ export const useWorkoutExecutionController = ({
         return;
       }
 
+      setPickedExecutionKey(null);
       setActiveExecution(nextDraft);
     },
     [createExecutionDraft, isReviewMode, workoutState],
@@ -655,6 +659,7 @@ export const useWorkoutExecutionController = ({
       }
 
       setActiveExecution(nextDraft);
+      setPickedExecutionKey(getExecutionKeyString(nextDraft.key));
       setExecutionInProgress((previous) => ({
         ...previous,
         [getExecutionKeyString(nextDraft.key)]: false,
@@ -1135,6 +1140,8 @@ export const useWorkoutExecutionController = ({
         icon: 'checkmark',
         iconColor: '#6ee7b7',
       });
+      // The correction is done: a finished exercise reads again until another set is tapped.
+      setPickedExecutionKey(null);
 
       // Back to the set still to do, if there is one; with every set logged the one just saved stays.
       const nextProgress = nextWorkoutState.exercises_progress[exerciseIndex];
@@ -1449,6 +1456,7 @@ export const useWorkoutExecutionController = ({
     cardioTimerState,
     movementTimerState,
     executionInProgress,
+    pickedExecutionKey,
     resolveExecution,
     actions: {
       activateExercise,

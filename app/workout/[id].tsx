@@ -348,6 +348,7 @@ export default function WorkoutSessionScreen() {
     movementTimerState,
     toastState,
     executionInProgress,
+    pickedExecutionKey,
     resolveExecution,
     actions,
   } = controller;
@@ -663,6 +664,7 @@ export default function WorkoutSessionScreen() {
       exerciseNumber: item.indexInPhase,
       totalExercises: item.totalInPhase,
       setInProgress: executionInProgress[resolved.keyString] || false,
+      setPicked: pickedExecutionKey === resolved.keyString,
       isSavingSet,
       onAdvanceSet: isLiveMode
         ? () => void actions.advanceLiveExecution(index, setNumber, getTotalSets(item.exercise))

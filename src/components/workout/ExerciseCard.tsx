@@ -61,6 +61,8 @@ type ExerciseCardBaseProps = {
   onSaveSet?: () => void;
   onSelectSet?: (setNumber: number) => void;
   onDeleteSet?: (setNumber: number) => void;
+  /** The client tapped the set on screen (rather than the card opening on it). */
+  setPicked?: boolean;
 };
 
 type StrengthExerciseCardProps = ExerciseCardBaseProps & {
@@ -127,7 +129,10 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = (props) => {
   const isReview = mode === 'review';
   const isLive = mode === 'live';
   const isSaving = props.isSavingSet ?? false;
-  const editable = !isReview;
+  // As in the board, a finished exercise reads until the client taps a set to correct it, so no
+  // set is saved again by accident.
+  const awaitingPick = !isReview && progress.is_completed && !props.setPicked;
+  const editable = !isReview && !awaitingPick;
   const totalSets = Math.max(progress.total_sets, 1);
   const isLastSet = currentSetNumber >= totalSets;
   const isLogged = isExecutionLogged(dayExercise, progress, currentSetNumber);
@@ -153,7 +158,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = (props) => {
 
   // A logged set is corrected with one tap; a new one, in a live session, is started and finished.
   const action: { label: string; icon: AuroraIconName; tone: 'blue' | 'emerald'; onPress?: () => void } | null =
-    isReview
+    isReview || awaitingPick
       ? null
       : isLive && !isLogged
         ? isRunning
@@ -179,7 +184,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = (props) => {
             isHold ? 'el tiempo y el peso' : `reps, peso${effortIsLogged ? ` y el ${dayExercise.effort_type} que sentiste` : ''}`
           }.`
         : `Bloque ${currentSetNumber} en curso. Al terminar, ajusta lo que hiciste.`
-      : progress.is_completed && isLogged
+      : awaitingPick
         ? `${isLive ? 'Ejercicio completo. ' : ''}Toca ${unit.one} para ${unit.fix}.`
         : null;
 
@@ -493,7 +498,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = (props) => {
           {chunk(chips, CHIPS_PER_ROW).map((row, rowIndex) => (
             <View key={rowIndex} style={styles.chipRow}>
               {row.map((chip) => {
-                const isCurrent = chip.setNumber === currentSetNumber;
+                const isCurrent = !awaitingPick && chip.setNumber === currentSetNumber;
                 // Sets are logged in order: beyond the first one still to do there is nothing to open.
                 const isLocked = !chip.done && chip.setNumber > firstPending;
                 const titleColor = chip.done ? emerald.ink : isCurrent ? blue.ink : aurora.faint;
@@ -589,7 +594,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = (props) => {
           />
         ) : null}
 
-        {props.onDeleteSet && isLogged ? (
+        {props.onDeleteSet && isLogged && !awaitingPick ? (
           <AuroraButton
             label={`Eliminar ${unit.this}`}
             icon="trash-outline"
