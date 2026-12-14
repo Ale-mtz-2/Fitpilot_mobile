@@ -5,18 +5,38 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import Animated, {
+  Easing,
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button } from '../src/components/common';
-import { borderRadius, fontSize, spacing } from '../src/constants/colors';
+import Svg, { Path } from 'react-native-svg';
+import { AuthBackdrop } from '../src/components/auth/AuthBackdrop';
+import { withAlpha } from '../src/components/aurora/AuroraBackdrop';
+import {
+  AuroraButton,
+  AuroraGlass,
+  IconBadge,
+  PulseHalo,
+  type AuroraIconName,
+} from '../src/components/aurora';
 import { connectedHealthService } from '../src/services/connectedHealth';
 import { markConnectedHealthSetupHandledForInstallation } from '../src/services/connectedHealthInstallation';
 import { useAuthStore } from '../src/store/authStore';
+import { auroraFont, useAurora, type AuroraTokens, type AuroraTone } from '../src/theme/aurora';
 import {
   getConnectedHealthAuthorizationRecoveryMessage,
   getConnectedHealthAvailabilityCopy,
@@ -24,30 +44,38 @@ import {
   isConnectedHealthAuthorizationNotApplied,
   isConnectedHealthAuthorizationPending,
 } from '../src/utils/connectedHealthAuthorization';
-import { useThemedStyles, type AppTheme } from '../src/theme';
 import type { FitpilotHealthAvailability } from '../modules/fitpilot-health';
 
-const valueProps: { icon: keyof typeof Ionicons.glyphMap; title: string; copy: string }[] = [
+const valueProps: { icon: AuroraIconName; tone: AuroraTone; title: string; copy: string }[] = [
   {
-    icon: 'pulse-outline',
+    icon: 'moon-outline',
+    tone: 'violet',
     title: 'Recuperación y descanso',
     copy: 'Sueño, HRV y FC en reposo para ajustar tu carga.',
   },
   {
-    icon: 'flame-outline',
+    icon: 'flash-outline',
+    tone: 'amber',
     title: 'Energía real',
     copy: 'Pasos y kcal activas para afinar tus objetivos.',
   },
   {
-    icon: 'bulb-outline',
+    icon: 'sparkles-outline',
+    tone: 'rose',
     title: 'Recomendaciones',
     copy: 'Tu entrenador recibe señales para mejores ajustes.',
   },
 ];
 
+// The rose-tinted ground the design gives this step, so it reads apart from the blue sign-in.
+const HEALTH_GROUND = { light: '#f7f3f5', dark: '#12060b' } as const;
+
+const SETTINGS_LABEL = Platform.OS === 'android' ? 'Abrir Health Connect' : 'Abrir ajustes';
+
 export default function HealthSetupScreen() {
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const { refreshUser, user } = useAuthStore();
   const [availability, setAvailability] = useState<FitpilotHealthAvailability | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,8 +88,11 @@ export default function HealthSetupScreen() {
 
   const isAvailable = availability?.available ?? false;
   const availabilityCopy = getConnectedHealthAvailabilityCopy(availability);
+  const platformLabel = getConnectedHealthPlatformLabel(availability?.platform);
   const isBusy = isConnecting || isSkipping;
   const showSettingsAction = permissionBlocked || needsAuthorizationRecovery;
+  const ground = aurora.isDark ? HEALTH_GROUND.dark : HEALTH_GROUND.light;
+  const rose = aurora.tones.rose;
 
   const load = useCallback(async () => {
     try {
@@ -149,160 +180,190 @@ export default function HealthSetupScreen() {
     }
   };
 
+  const openSettings = () => {
+    void connectedHealthService.openSettings();
+  };
+
   if (isLoading) {
     return (
-      <View style={[styles.container, styles.loadingState]}>
-        <ActivityIndicator color={styles.loadingIndicator.color} />
+      <View style={[styles.root, styles.centered, { backgroundColor: ground }]}>
+        <AuthBackdrop width={width} height={height} palette="health" />
+        <ActivityIndicator color={rose.tone} />
+      </View>
+    );
+  }
+
+  if (isConnecting) {
+    return (
+      <View style={[styles.root, styles.centered, { backgroundColor: ground }]}>
+        <AuthBackdrop width={width} height={height} palette="health" />
+        <View accessibilityRole="progressbar" accessibilityLiveRegion="polite" style={styles.connecting}>
+          <ActivityIndicator size="large" color={rose.tone} />
+          <Text style={[styles.connectingTitle, { color: aurora.text }]}>
+            Conectando con {platformLabel}…
+          </Text>
+          <Text style={[styles.connectingCopy, { color: aurora.muted }]}>
+            Acepta los permisos en la ventana del sistema. Solo leemos; nunca escribimos en tus datos.
+          </Text>
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.root, { backgroundColor: ground }]}>
+      <AuthBackdrop width={width} height={height} palette="health" />
+
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
+        style={styles.flex}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 34 }]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.hero}>
-          <View style={styles.heroIcon}>
-            <Ionicons name="pulse" size={30} color={styles.heroIconGlyph.color} />
-          </View>
-          <Text style={styles.title}>Activa salud conectada</Text>
-          <Text style={styles.subtitle}>
-            Conecta {getConnectedHealthPlatformLabel(availability?.platform)} para que tus métricas de
-            recuperación y energía trabajen por ti. Solo lectura, tú mandas.
+        <Animated.View entering={FadeInDown.duration(560)} style={styles.hero}>
+          <HeartBadge aurora={aurora} />
+          <Text style={[styles.eyebrow, { color: rose.ink }]}>Un paso más</Text>
+          <Text accessibilityRole="header" style={[styles.title, { color: aurora.text }]}>
+            Activa salud conectada
           </Text>
-        </View>
+          <Text style={[styles.subtitle, { color: aurora.muted }]}>
+            Conecta {platformLabel} para que tus métricas de recuperación y energía trabajen por
+            ti. Solo lectura, tú mandas.
+          </Text>
+        </Animated.View>
 
         {isAvailable ? (
           <>
-            <View style={styles.propList}>
-              {valueProps.map((item) => (
-                <View key={item.title} style={styles.propRow}>
-                  <View style={styles.propIcon}>
-                    <Ionicons name={item.icon} size={20} color={styles.propIconGlyph.color} />
+            <Animated.View entering={FadeInDown.duration(560).delay(80)} style={styles.propsSlot}>
+              <AuroraGlass radius={24} padding={6} elevated>
+                {valueProps.map((item) => (
+                  <View key={item.title} style={styles.propRow}>
+                    <IconBadge icon={item.icon} tone={item.tone} variant="solid" size={44} />
+                    <View style={styles.flex}>
+                      <Text style={[styles.propTitle, { color: aurora.text }]}>{item.title}</Text>
+                      <Text style={[styles.propCopy, { color: aurora.muted }]}>{item.copy}</Text>
+                    </View>
                   </View>
-                  <View style={styles.propText}>
-                    <Text style={styles.propTitle}>{item.title}</Text>
-                    <Text style={styles.propCopy}>{item.copy}</Text>
-                  </View>
-                </View>
-              ))}
-            </View>
+                ))}
+              </AuroraGlass>
+            </Animated.View>
 
-            <View style={styles.consentRow}>
-              <View style={styles.consentText}>
-                <Text style={styles.consentTitle}>Compartir con mi entrenador</Text>
-                <Text style={styles.consentCopy}>
-                  Tu entrenador verá un resumen diario de tu actividad, sueño y recuperación. Puedes
-                  desactivarlo cuando quieras.
+            <Animated.View
+              entering={FadeInDown.duration(560).delay(160)}
+              style={[
+                styles.consent,
+                {
+                  backgroundColor: aurora.surface,
+                  borderColor: aurora.border,
+                  boxShadow: aurora.shadow,
+                },
+              ]}
+            >
+              <View style={styles.flex}>
+                <Text style={[styles.consentTitle, { color: aurora.text }]}>
+                  Compartir con mi entrenador
+                </Text>
+                <Text style={[styles.consentCopy, { color: aurora.muted }]}>
+                  Tu entrenador verá un resumen diario de tu actividad, sueño y recuperación.
+                  Puedes desactivarlo cuando quieras.
                 </Text>
               </View>
-              <Switch
+              <RoseSwitch
                 value={shareWithTrainer}
-                onValueChange={setShareWithTrainer}
+                onChange={setShareWithTrainer}
                 disabled={isBusy}
-                trackColor={{
-                  true: styles.switchTrackOn.color,
-                  false: styles.switchTrackOff.color,
-                }}
-                thumbColor={
-                  shareWithTrainer ? styles.switchThumbOn.color : styles.switchThumbOff.color
-                }
+                accessibilityLabel="Compartir con mi entrenador"
+                aurora={aurora}
               />
-            </View>
+            </Animated.View>
           </>
         ) : (
-          <View style={styles.unavailableBox}>
-            <Ionicons name="alert-circle-outline" size={22} color={styles.unavailableIcon.color} />
-            <View style={styles.unavailableCopy}>
-              <Text style={styles.unavailableTitle}>{availabilityCopy.title}</Text>
-              <Text style={styles.unavailableText}>{availabilityCopy.message}</Text>
-            </View>
-          </View>
+          <StatusCard
+            aurora={aurora}
+            tone="amber"
+            title={availabilityCopy.title}
+            message={availabilityCopy.message}
+          />
         )}
 
         {permissionBlocked ? (
-          <View style={styles.unavailableBox}>
-            <Ionicons name="alert-circle-outline" size={22} color={styles.unavailableIcon.color} />
-            <Text style={styles.unavailableText}>
-              No se activó ningún permiso. Abre {getConnectedHealthPlatformLabel(availability?.platform)}, concede
-              los permisos de FitPilot y vuelve a intentar la conexión.
-            </Text>
-          </View>
+          <StatusCard
+            aurora={aurora}
+            tone="amber"
+            title="No se activó ningún permiso"
+            message={`Abre ${platformLabel}, concede los permisos de FitPilot y vuelve a intentar la conexión.`}
+          />
         ) : null}
 
         {error ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
+          <StatusCard
+            aurora={aurora}
+            tone="rose"
+            title="No se pudo conectar"
+            message={error}
+          />
         ) : null}
       </ScrollView>
 
       <View
         style={[
           styles.footer,
-          { paddingBottom: Math.max(insets.bottom + spacing.md, spacing.lg) },
+          { backgroundColor: ground, paddingBottom: Math.max(insets.bottom + 12, 30) },
         ]}
       >
+        {/* Content scrolling under the actions fades out instead of being cut off. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[withAlpha(ground, 0), ground]}
+          style={styles.footerFade}
+        />
         {isAvailable ? (
           <>
-            <Button
-              title="Conectar y activar"
+            <AuroraButton
+              label="Conectar y activar"
+              tone="rose"
+              height={56}
+              icon="link-outline"
               onPress={handleConnect}
-              isLoading={isConnecting}
               disabled={isBusy}
-              fullWidth
-              icon={<Ionicons name="link-outline" size={18} color="#ffffff" />}
             />
             {showSettingsAction ? (
-              <Button
-                title={Platform.OS === 'android' ? 'Abrir Health Connect' : 'Abrir ajustes'}
-                onPress={() => {
-                  void connectedHealthService.openSettings();
-                }}
-                variant="secondary"
+              <AuroraButton
+                label={SETTINGS_LABEL}
+                variant="outline"
+                tone="neutral"
+                height={54}
+                icon="settings-outline"
+                onPress={openSettings}
                 disabled={isConnecting}
-                fullWidth
-                icon={
-                  <Ionicons
-                    name="settings-outline"
-                    size={18}
-                    color={styles.propIconGlyph.color}
-                  />
-                }
+                style={styles.secondaryAction}
               />
             ) : null}
           </>
         ) : (
-          <Button
-            title={
-              availabilityCopy.actionLabel ??
-              (Platform.OS === 'android' ? 'Abrir Health Connect' : 'Abrir ajustes')
-            }
-            onPress={() => {
-              void connectedHealthService.openSettings();
-            }}
+          <AuroraButton
+            label={availabilityCopy.actionLabel ?? SETTINGS_LABEL}
+            tone="rose"
+            height={54}
+            icon="settings-outline"
+            onPress={openSettings}
             disabled={isBusy}
-            fullWidth
-            icon={<Ionicons name="settings-outline" size={18} color="#ffffff" />}
           />
         )}
 
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Ahora no"
+          accessibilityState={{ disabled: isBusy, busy: isSkipping }}
           onPress={() => {
             void handleSkip();
           }}
           disabled={isBusy}
-          style={styles.skipButton}
+          style={({ pressed }) => [styles.skip, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}
         >
           {isSkipping ? (
-            <ActivityIndicator color={styles.skipText.color} />
+            <ActivityIndicator color={aurora.muted} />
           ) : (
-            <Text style={styles.skipText}>Ahora no</Text>
+            <Text style={[styles.skipText, { color: aurora.muted }]}>Ahora no</Text>
           )}
         </Pressable>
       </View>
@@ -310,191 +371,321 @@ export default function HealthSetupScreen() {
   );
 }
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: theme.colors.background,
-    },
-    loadingState: {
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    loadingIndicator: {
-      color: theme.colors.primary,
-    },
-    scroll: {
-      flex: 1,
-    },
-    content: {
-      paddingTop: Platform.OS === 'ios' ? 72 : 52,
-      paddingHorizontal: spacing.lg,
-      paddingBottom: spacing.xl,
-      gap: spacing.lg,
-    },
-    hero: {
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    heroIcon: {
-      width: 64,
-      height: 64,
-      borderRadius: 32,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
-      marginBottom: spacing.xs,
-    },
-    heroIconGlyph: {
-      color: theme.colors.primary,
-    },
-    title: {
-      fontSize: fontSize['2xl'],
-      fontWeight: '800',
-      color: theme.colors.textPrimary,
-      textAlign: 'center',
-    },
-    subtitle: {
-      fontSize: fontSize.base,
-      color: theme.colors.textMuted,
-      textAlign: 'center',
-      lineHeight: 22,
-    },
-    propList: {
-      gap: spacing.sm,
-    },
-    propRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      padding: spacing.lg,
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    propIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    propIconGlyph: {
-      color: theme.colors.primary,
-    },
-    propText: {
-      flex: 1,
-    },
-    propTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    propCopy: {
-      marginTop: 2,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
-    },
-    consentRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      padding: spacing.lg,
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    consentText: {
-      flex: 1,
-    },
-    consentTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    consentCopy: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
-    },
-    switchTrackOn: {
-      color: theme.colors.primaryBorder,
-    },
-    switchTrackOff: {
-      color: theme.colors.border,
-    },
-    switchThumbOn: {
-      color: theme.colors.primary,
-    },
-    switchThumbOff: {
-      color: theme.colors.surfaceAlt,
-    },
-    unavailableBox: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      padding: spacing.lg,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: `${theme.colors.warning}55`,
-      backgroundColor: `${theme.colors.warning}12`,
-    },
-    unavailableIcon: {
-      color: theme.colors.warning,
-    },
-    unavailableCopy: {
-      flex: 1,
-      gap: spacing.xs,
-    },
-    unavailableTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    unavailableText: {
-      flex: 1,
-      fontSize: fontSize.sm,
-      color: theme.colors.textPrimary,
-      lineHeight: 20,
-    },
-    errorBox: {
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: `${theme.colors.error}55`,
-      backgroundColor: `${theme.colors.error}12`,
-    },
-    errorText: {
-      color: theme.colors.error,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-    },
-    footer: {
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      gap: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    skipButton: {
-      minHeight: 46,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    skipText: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
-      color: theme.colors.textMuted,
-    },
-  });
+/** The rose tile with a beating heart-pulse, ringed by a halo, that opens the step. */
+const HeartBadge = ({ aurora }: { aurora: AuroraTokens }) => {
+  const reduceMotion = useReducedMotion();
+  const beat = useSharedValue(1);
+  const rose = aurora.tones.rose;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      beat.value = 1;
+      return;
+    }
+    const ease = Easing.inOut(Easing.quad);
+    // Two beats, then a rest: 1.6 s in all, like the design's `beat` keyframes.
+    beat.value = withRepeat(
+      withSequence(
+        withTiming(1.12, { duration: 240, easing: ease }),
+        withTiming(1, { duration: 240, easing: ease }),
+        withTiming(1.07, { duration: 240, easing: ease }),
+        withTiming(1, { duration: 240, easing: ease }),
+        withTiming(1, { duration: 640 }),
+      ),
+      -1,
+      false,
+    );
+  }, [beat, reduceMotion]);
+
+  const glyphStyle = useAnimatedStyle(() => ({ transform: [{ scale: beat.value }] }));
+
+  return (
+    <View style={styles.heartSlot}>
+      <PulseHalo radius={30} color={rose.soft} reach={12} />
+      <LinearGradient
+        colors={rose.gradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.heartTile, { boxShadow: `0px 24px 40px -18px ${rose.tone}` }]}
+      >
+        <Animated.View style={glyphStyle}>
+          <Svg
+            width={40}
+            height={40}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={aurora.onTone}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <Path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+            <Path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" />
+          </Svg>
+        </Animated.View>
+      </LinearGradient>
+    </View>
+  );
+};
+
+type RoseSwitchProps = {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+  accessibilityLabel: string;
+  aurora: AuroraTokens;
+};
+
+/** The design's switch: a rose gradient track when on, with a sprung thumb. */
+const RoseSwitch = ({ value, onChange, disabled, accessibilityLabel, aurora }: RoseSwitchProps) => {
+  const reduceMotion = useReducedMotion();
+  const offset = useSharedValue(value ? 20 : 0);
+
+  useEffect(() => {
+    offset.value = reduceMotion
+      ? value ? 20 : 0
+      : withTiming(value ? 20 : 0, { duration: 250, easing: Easing.bezier(0.34, 1.36, 0.64, 1) });
+  }, [offset, reduceMotion, value]);
+
+  const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value, disabled }}
+      onPress={() => onChange(!value)}
+      disabled={disabled}
+      hitSlop={6}
+      style={[styles.track, { backgroundColor: aurora.surface3, opacity: disabled ? 0.5 : 1 }]}
+    >
+      {value ? (
+        <LinearGradient
+          colors={aurora.tones.rose.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      <Animated.View style={[styles.thumb, thumbStyle]} />
+    </Pressable>
+  );
+};
+
+type StatusCardProps = {
+  aurora: AuroraTokens;
+  tone: 'amber' | 'rose';
+  title?: string;
+  message: string;
+};
+
+/** A notice on a surface ringed in its tone: why the connection can't go ahead, or what failed. */
+const StatusCard = ({ aurora, tone, title, message }: StatusCardProps) => {
+  const colors = aurora.tones[tone];
+
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[
+        styles.status,
+        {
+          backgroundColor: aurora.surface,
+          borderColor: colors.line,
+          boxShadow: `0px 0px 0px 4px ${colors.soft}, ${aurora.shadow}`,
+        },
+      ]}
+    >
+      <View style={[styles.statusIcon, { backgroundColor: colors.soft }]}>
+        <Ionicons name="alert-circle-outline" size={20} color={colors.ink} />
+      </View>
+      <View style={styles.flex}>
+        {title ? <Text style={[styles.statusTitle, { color: aurora.text }]}>{title}</Text> : null}
+        <Text style={[styles.statusText, { color: aurora.muted }, title ? styles.statusTextSpaced : null]}>
+          {message}
+        </Text>
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  centered: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+  },
+  hero: {
+    alignItems: 'center',
+  },
+  heartSlot: {
+    width: 92,
+    height: 92,
+  },
+  heartTile: {
+    width: 92,
+    height: 92,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eyebrow: {
+    ...auroraFont('extrabold'),
+    marginTop: 22,
+    fontSize: 11,
+    letterSpacing: 1.76,
+    textTransform: 'uppercase',
+  },
+  title: {
+    ...auroraFont('extrabold'),
+    marginTop: 6,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.56,
+    textAlign: 'center',
+  },
+  subtitle: {
+    ...auroraFont('medium'),
+    marginTop: 10,
+    maxWidth: 320,
+    fontSize: 14.5,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  propsSlot: {
+    marginTop: 24,
+  },
+  propRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 12,
+  },
+  propTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  propCopy: {
+    ...auroraFont('medium'),
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  consent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  consentTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  consentCopy: {
+    ...auroraFont('medium'),
+    marginTop: 3,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  track: {
+    width: 52,
+    height: 32,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  thumb: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#ffffff',
+    boxShadow: '0px 2px 6px rgba(15, 23, 42, 0.25)',
+  },
+  status: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 24,
+    padding: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  statusIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  statusText: {
+    ...auroraFont('medium'),
+    fontSize: 13,
+    lineHeight: 19.5,
+  },
+  statusTextSpaced: {
+    marginTop: 4,
+  },
+  connecting: {
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 40,
+  },
+  connectingTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 18,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  connectingCopy: {
+    ...auroraFont('medium'),
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 14,
+  },
+  footerFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -28,
+    height: 28,
+  },
+  secondaryAction: {
+    marginTop: 10,
+  },
+  skip: {
+    height: 48,
+    marginTop: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+  },
+  skipText: {
+    ...auroraFont('bold'),
+    fontSize: 15,
+  },
+});

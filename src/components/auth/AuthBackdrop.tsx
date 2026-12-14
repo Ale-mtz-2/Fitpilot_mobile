@@ -5,27 +5,38 @@ import Svg, { Defs, Mask, Path, Pattern, RadialGradient, Rect, Stop } from 'reac
 import { useAurora } from '../../theme/aurora';
 import { DriftingGlow, toSvgId } from './DriftingGlow';
 
-// Centres are fractions of the screen and sizes fractions of its width: blue and sky behind the
-// brand, violet behind the form, emerald under the note at the bottom.
-const GLOWS = [
-  { color: '#3b82f6', x: 0.85, y: 0.1, size: 0.87, strength: 0.62, duration: 24000 },
-  { color: '#38bdf8', x: 0.43, y: 0.13, size: 0.7, strength: 0.46, duration: 28000 },
-  { color: '#8b5cf6', x: 0.09, y: 0.46, size: 0.87, strength: 0.52, duration: 32000 },
-  { color: '#10b981', x: 0.88, y: 0.77, size: 0.81, strength: 0.42, duration: 36000 },
-] as const;
+// Centres are fractions of the screen and sizes fractions of its width. `access`: blue and sky
+// behind the brand, violet behind the form, emerald under the note at the bottom. `health`: the
+// rose, pink and orange of the connected-health setup.
+const PALETTES = {
+  access: [
+    { color: '#3b82f6', x: 0.85, y: 0.1, size: 0.87, strength: 0.62, duration: 24000 },
+    { color: '#38bdf8', x: 0.43, y: 0.13, size: 0.7, strength: 0.46, duration: 28000 },
+    { color: '#8b5cf6', x: 0.09, y: 0.46, size: 0.87, strength: 0.52, duration: 32000 },
+    { color: '#10b981', x: 0.88, y: 0.77, size: 0.81, strength: 0.42, duration: 36000 },
+  ],
+  health: [
+    { color: '#f43f5e', x: 0.82, y: 0.08, size: 0.87, strength: 0.55, duration: 24000 },
+    { color: '#ec4899', x: 0.22, y: 0.28, size: 0.84, strength: 0.42, duration: 30000 },
+    { color: '#fb923c', x: 0.88, y: 0.46, size: 0.76, strength: 0.32, duration: 36000 },
+  ],
+} as const;
+
+export type AuthBackdropPalette = keyof typeof PALETTES;
 
 const GRID_HEIGHT = 520;
 
 type AuthBackdropProps = {
   width: number;
   height: number;
+  palette?: AuthBackdropPalette;
 };
 
 /**
- * Full-screen aurora behind the sign-in screens, so their glass card has colour to frost: four
+ * Full-screen aurora behind the sign-in and setup screens, so their glass card has colour to frost:
  * drifting glows and a grid that fades out under the brand. Decorative; it takes no touches.
  */
-export const AuthBackdrop = ({ width, height }: AuthBackdropProps) => {
+export const AuthBackdrop = ({ width, height, palette = 'access' }: AuthBackdropProps) => {
   const aurora = useAurora();
   const reduceMotion = useReducedMotion();
   const baseId = toSvgId(useId());
@@ -38,7 +49,7 @@ export const AuthBackdrop = ({ width, height }: AuthBackdropProps) => {
   return (
     <View pointerEvents="none" style={[styles.root, { width, height }]}>
       <View style={[StyleSheet.absoluteFill, { opacity: aurora.auroraOpacity }]}>
-        {GLOWS.map((spec) => (
+        {PALETTES[palette].map((spec) => (
           <DriftingGlow
             key={spec.color}
             color={spec.color}
