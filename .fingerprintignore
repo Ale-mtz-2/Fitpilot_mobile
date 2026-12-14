@@ -1,0 +1,5 @@
+# ios/Podfile.lock changes with every CocoaPods version (SPEC CHECKSUMS and the
+# COCOAPODS line): local pod is 1.17.0, EAS workers use 1.16.2. Including it in the
+# fingerprint makes local and EAS runtime versions never match, so EAS fails the
+# build at CONFIGURE_EXPO_UPDATES. The Podfile itself stays fingerprinted.
+ios/Podfile.lock
