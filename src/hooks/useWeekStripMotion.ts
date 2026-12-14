@@ -21,6 +21,7 @@ export const useSlidingCapsuleStyle = (targetX: number | null) => {
   const reduceMotion = useReducedMotion();
   const x = useSharedValue(0);
   const stretch = useSharedValue(1);
+  const squash = useSharedValue(1);
   const visible = useSharedValue(0);
   const hasPlacedRef = useRef(false);
 
@@ -39,15 +40,20 @@ export const useSlidingCapsuleStyle = (targetX: number | null) => {
     }
 
     x.value = withSpring(targetX, { damping: 18, stiffness: 190, mass: 0.9 });
+    // Option A of the «Indicador» board: wider and a little flatter on the way, then settles.
     stretch.value = withSequence(
-      withTiming(1.14, { duration: 130 }),
+      withTiming(1.24, { duration: 160 }),
       withSpring(1, { damping: 12, stiffness: 170 }),
     );
-  }, [reduceMotion, stretch, targetX, visible, x]);
+    squash.value = withSequence(
+      withTiming(0.94, { duration: 160 }),
+      withSpring(1, { damping: 12, stiffness: 170 }),
+    );
+  }, [reduceMotion, squash, stretch, targetX, visible, x]);
 
   return useAnimatedStyle(() => ({
     opacity: visible.value,
-    transform: [{ translateX: x.value }, { scaleX: stretch.value }],
+    transform: [{ translateX: x.value }, { scaleX: stretch.value }, { scaleY: squash.value }],
   }));
 };
 

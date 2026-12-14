@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
-import { Card } from '../common';
+import { AuroraCard } from '../aurora';
 import { borderRadius, fontSize, spacing } from '../../constants/colors';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import type {
   ConnectedHealthHistoryPoint,
   ConnectedHealthHistorySeries,
@@ -170,21 +171,21 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
   };
 
   return (
-    <Card style={styles.card} padding="md">
+    <AuroraCard style={styles.card} radius={24}>
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Historial</Text>
           <Text style={styles.subtitle}>Evolución diaria de tus señales</Text>
         </View>
         <View style={styles.rangeStatus}>
-          {isRefreshing ? <ActivityIndicator size="small" color={theme.colors.primary} /> : null}
+          {isRefreshing ? <ActivityIndicator size="small" color={getAuroraTokens(theme.isDark).tones.violet.tone} /> : null}
           <Text style={styles.rangeLabel}>{history.range} días</Text>
         </View>
       </View>
 
       {history.series.length === 0 || !selectedSeries ? (
         <View style={styles.emptyState}>
-          <Ionicons name="analytics-outline" size={26} color={theme.colors.iconMuted} />
+          <Ionicons name="analytics-outline" size={26} color={getAuroraTokens(theme.isDark).faint} />
           <Text style={styles.emptyTitle}>Sin histórico disponible</Text>
           <Text style={styles.emptyText}>
             Aún no hay suficientes métricas diarias para mostrar una tendencia.
@@ -215,7 +216,7 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
                   <Ionicons
                     name={series.icon}
                     size={15}
-                    color={isSelected ? theme.colors.primary : theme.colors.iconMuted}
+                    color={isSelected ? getAuroraTokens(theme.isDark).tones.violet.tone : getAuroraTokens(theme.isDark).faint}
                   />
                   <Text
                     style={[
@@ -279,7 +280,7 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
                       y1={y}
                       x2={chartWidth - CHART_PADDING.right}
                       y2={y}
-                      stroke={theme.colors.border}
+                      stroke={getAuroraTokens(theme.isDark).border}
                       strokeDasharray="4 7"
                       strokeWidth={1}
                     />
@@ -302,9 +303,9 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
                         width={barWidth}
                         height={barHeight}
                         rx={Math.min(4, barWidth / 2)}
-                        fill={theme.colors.primary}
+                        fill={getAuroraTokens(theme.isDark).tones.violet.tone}
                         fillOpacity={isSelected ? 1 : theme.isDark ? 0.58 : 0.48}
-                        stroke={isSelected ? theme.colors.primary : 'transparent'}
+                        stroke={isSelected ? getAuroraTokens(theme.isDark).tones.violet.tone : 'transparent'}
                         strokeWidth={isSelected ? 2 : 0}
                       />
                       <Rect
@@ -325,7 +326,7 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
                         key={`line-${index}`}
                         d={path}
                         fill="none"
-                        stroke={theme.colors.primary}
+                        stroke={getAuroraTokens(theme.isDark).tones.violet.tone}
                         strokeWidth={3}
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -346,15 +347,15 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
                           cx={coordinate.x}
                           cy={coordinate.y}
                           r={10}
-                          fill={theme.colors.primarySoft}
+                          fill={getAuroraTokens(theme.isDark).tones.violet.soft}
                         />
                       ) : null}
                       <Circle
                         cx={coordinate.x}
                         cy={coordinate.y}
                         r={isSelected ? 5 : 3.5}
-                        fill={theme.colors.surface}
-                        stroke={theme.colors.primary}
+                        fill={getAuroraTokens(theme.isDark).surface}
+                        stroke={getAuroraTokens(theme.isDark).tones.violet.tone}
                         strokeWidth={2}
                       />
                       <Circle
@@ -412,7 +413,7 @@ export const ConnectedHealthHistoryCard: React.FC<ConnectedHealthHistoryCardProp
           </View>
         </>
       )}
-    </Card>
+    </AuroraCard>
   );
 };
 
@@ -429,13 +430,13 @@ const createStyles = (theme: AppTheme) =>
     },
     title: {
       fontSize: fontSize.base,
-      fontWeight: '900',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).text,
     },
     subtitle: {
       marginTop: 2,
       fontSize: fontSize.xs,
-      color: theme.colors.textMuted,
+      color: getAuroraTokens(theme.isDark).faint,
     },
     rangeStatus: {
       minHeight: 24,
@@ -445,8 +446,8 @@ const createStyles = (theme: AppTheme) =>
     },
     rangeLabel: {
       fontSize: fontSize.xs,
-      fontWeight: '800',
-      color: theme.colors.textMuted,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).faint,
       textTransform: 'uppercase',
     },
     metricSelector: {
@@ -461,20 +462,20 @@ const createStyles = (theme: AppTheme) =>
       paddingHorizontal: spacing.md,
       borderRadius: borderRadius.full,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
+      borderColor: getAuroraTokens(theme.isDark).border,
+      backgroundColor: getAuroraTokens(theme.isDark).surface2,
     },
     metricChipSelected: {
-      borderColor: theme.colors.primaryBorder,
-      backgroundColor: theme.colors.primarySoft,
+      borderColor: getAuroraTokens(theme.isDark).tones.violet.line,
+      backgroundColor: getAuroraTokens(theme.isDark).tones.violet.soft,
     },
     metricChipText: {
       fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.textMuted,
+      ...auroraFont('bold'),
+      color: getAuroraTokens(theme.isDark).faint,
     },
     metricChipTextSelected: {
-      color: theme.colors.primary,
+      color: getAuroraTokens(theme.isDark).tones.violet.tone,
     },
     selectedValuePanel: {
       flexDirection: 'row',
@@ -484,8 +485,8 @@ const createStyles = (theme: AppTheme) =>
       padding: spacing.md,
       borderRadius: borderRadius.lg,
       borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
-      backgroundColor: theme.colors.primarySoft,
+      borderColor: getAuroraTokens(theme.isDark).tones.violet.line,
+      backgroundColor: getAuroraTokens(theme.isDark).tones.violet.soft,
     },
     selectedValueCopy: {
       flex: 1,
@@ -493,19 +494,19 @@ const createStyles = (theme: AppTheme) =>
     },
     selectedDate: {
       fontSize: fontSize.sm,
-      fontWeight: '800',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).text,
       textTransform: 'capitalize',
     },
     selectedMetric: {
       fontSize: fontSize.xs,
-      color: theme.colors.textMuted,
+      color: getAuroraTokens(theme.isDark).faint,
     },
     selectedValue: {
       maxWidth: '48%',
       fontSize: fontSize.xl,
-      fontWeight: '900',
-      color: theme.colors.primary,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).tones.violet.tone,
       fontVariant: ['tabular-nums'],
       textAlign: 'right',
     },
@@ -517,8 +518,8 @@ const createStyles = (theme: AppTheme) =>
     },
     scaleText: {
       fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.textMuted,
+      ...auroraFont('bold'),
+      color: getAuroraTokens(theme.isDark).faint,
     },
     chartWrap: {
       width: '100%',
@@ -528,7 +529,7 @@ const createStyles = (theme: AppTheme) =>
     chartPlaceholder: {
       height: CHART_HEIGHT,
       borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.surfaceAlt,
+      backgroundColor: getAuroraTokens(theme.isDark).surface2,
     },
     axisRow: {
       marginTop: -spacing.sm,
@@ -539,7 +540,7 @@ const createStyles = (theme: AppTheme) =>
     axisLabel: {
       flex: 1,
       fontSize: 10,
-      color: theme.colors.textMuted,
+      color: getAuroraTokens(theme.isDark).faint,
     },
     axisLabelRight: {
       textAlign: 'right',
@@ -555,20 +556,20 @@ const createStyles = (theme: AppTheme) =>
       padding: spacing.sm,
       borderRadius: borderRadius.md,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
+      borderColor: getAuroraTokens(theme.isDark).border,
+      backgroundColor: getAuroraTokens(theme.isDark).surface2,
     },
     summaryLabel: {
       fontSize: 10,
-      fontWeight: '800',
-      color: theme.colors.textMuted,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).faint,
       textTransform: 'uppercase',
     },
     summaryValue: {
       marginTop: spacing.xs,
       fontSize: fontSize.sm,
-      fontWeight: '900',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).text,
       fontVariant: ['tabular-nums'],
     },
     emptyState: {
@@ -580,14 +581,14 @@ const createStyles = (theme: AppTheme) =>
     emptyTitle: {
       marginTop: spacing.xs,
       fontSize: fontSize.base,
-      fontWeight: '800',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      color: getAuroraTokens(theme.isDark).text,
       textAlign: 'center',
     },
     emptyText: {
       maxWidth: 300,
       fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
+      color: getAuroraTokens(theme.isDark).faint,
       textAlign: 'center',
       lineHeight: 20,
     },

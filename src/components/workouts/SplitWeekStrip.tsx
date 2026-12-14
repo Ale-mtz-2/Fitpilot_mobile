@@ -35,7 +35,7 @@ const LETTER_SHIFT = slantShift(-16);
 const NUMBER_SHIFT = slantShift(2);
 const MARK_SHIFT = slantShift(19);
 
-/** The days of the microcycle in a row; the leaning capsule holds the chosen one. */
+/** The days of the microcycle in a row; the capsule holds the chosen one. */
 export const SplitWeekStrip = ({ days, selectedDateKey, onSelect, width }: SplitWeekStripProps) => {
   const aurora = useAurora();
   const scrollRef = useRef<ScrollView>(null);

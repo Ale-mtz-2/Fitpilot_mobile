@@ -15,7 +15,6 @@ import { BRAND_SLOGAN } from '../../constants/brand';
 import { brandColors } from '../../constants/colors';
 import { auroraFont, useAurora } from '../../theme/aurora';
 import { LOGO_MARK_SPAN, LogoMark } from '../common/LogoMark';
-import { BrandWordmark } from './BrandWordmark';
 import { toSvgId } from './DriftingGlow';
 
 type AuthBrandProps = {
@@ -23,12 +22,13 @@ type AuthBrandProps = {
   compact?: boolean;
 };
 
-const GLOW_SPREAD = 46;
-const RING_GAP = 7;
+const GLOW_SPREAD = 54;
+const RING_GAP = 8;
 
 /**
- * Brand header of the sign-in screens: the mark inside a glass orb with a soft halo and a ring
- * that breathes out every few seconds, then the wordmark and the tagline.
+ * Brand header of the sign-in screen: the mark inside a glass orb with a soft halo and a ring
+ * that breathes out every few seconds, then the slogan as the headline. The wordmark signs the
+ * foot of the screen instead.
  */
 export const AuthBrand = ({ compact = false }: AuthBrandProps) => {
   const aurora = useAurora();
@@ -36,9 +36,10 @@ export const AuthBrand = ({ compact = false }: AuthBrandProps) => {
   const glowId = toSvgId(useId());
   const breath = useSharedValue(0);
 
-  const orb = compact ? 64 : 80;
+  const orb = compact ? 72 : 88;
   const orbRadius = Math.round(orb * 0.34);
-  const markBox = (compact ? 44 : 54) / LOGO_MARK_SPAN.width;
+  const markBox = (compact ? 47 : 58) / LOGO_MARK_SPAN.width;
+  const [sloganLead, sloganRest] = BRAND_SLOGAN.split('\n');
   const glow = orb + GLOW_SPREAD * 2;
   // Same inks as the logo files: navy wings on light grounds, the theme's text colour on dark.
   const ink = aurora.isDark ? aurora.text : brandColors.navy;
@@ -108,11 +109,14 @@ export const AuthBrand = ({ compact = false }: AuthBrandProps) => {
             </View>
           </View>
         </View>
-        <View style={compact ? styles.wordmarkCompact : styles.wordmark}>
-          <BrandWordmark width={compact ? 108 : 124} color={ink} />
-        </View>
       </View>
-      <Text style={[styles.tagline, { color: aurora.muted }]}>{BRAND_SLOGAN}</Text>
+      <Text
+        accessibilityRole="header"
+        style={[styles.slogan, compact ? styles.sloganCompact : null, { color: aurora.text }]}
+      >
+        {sloganLead}
+        {sloganRest ? <Text style={{ color: aurora.muted }}>{`\n${sloganRest}`}</Text> : null}
+      </Text>
     </View>
   );
 };
@@ -138,17 +142,17 @@ const styles = StyleSheet.create({
   markBox: {
     position: 'absolute',
   },
-  wordmark: {
-    marginTop: 16,
-  },
-  wordmarkCompact: {
-    marginTop: 12,
-  },
-  tagline: {
-    ...auroraFont('semibold'),
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 20,
+  slogan: {
+    ...auroraFont('extrabold'),
+    marginTop: 28,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.44,
     textAlign: 'center',
+  },
+  sloganCompact: {
+    marginTop: 22,
+    fontSize: 20,
+    lineHeight: 26,
   },
 });

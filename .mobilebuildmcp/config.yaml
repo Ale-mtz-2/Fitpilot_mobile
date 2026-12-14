@@ -1,0 +1,11 @@
+schemaVersion: 1
+enabledWorkflows: ['simulator', 'ui-automation', 'debugging']
+sentryDisabled: true
+sessionDefaults:
+  workspacePath: './ios/FitPilot.xcworkspace'
+  scheme: 'FitPilot'
+  configuration: 'Debug'
+  simulatorName: 'iPhone 17'
+  useLatestOS: true
+  platform: 'iOS'
+  bundleId: 'com.fitpilot.mobile'

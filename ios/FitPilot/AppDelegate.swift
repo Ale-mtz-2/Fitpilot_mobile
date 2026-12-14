@@ -52,6 +52,56 @@ public class AppDelegate: ExpoAppDelegate {
   }
 }
 
+// iOS 27 requires the UIScene lifecycle. AppDelegate still creates the window and starts
+// React Native in didFinishLaunching (expo-dev-launcher looks for `delegate.window` there);
+// this scene delegate attaches that window to the scene and forwards incoming links to
+// AppDelegate, whose URL handlers are no longer called once scenes are enabled.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  private var appDelegate: AppDelegate? {
+    UIApplication.shared.delegate as? AppDelegate
+  }
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene, let appDelegate else { return }
+
+    let window = appDelegate.window ?? UIWindow(windowScene: windowScene)
+    window.windowScene = windowScene
+    window.frame = windowScene.coordinateSpace.bounds
+    appDelegate.window = window
+    self.window = window
+    window.makeKeyAndVisible()
+
+    // Links that launched the app from a cold start.
+    if !connectionOptions.urlContexts.isEmpty {
+      self.scene(scene, openURLContexts: connectionOptions.urlContexts)
+    }
+    for userActivity in connectionOptions.userActivities {
+      self.scene(scene, continue: userActivity)
+    }
+  }
+
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    guard let appDelegate else { return }
+    for context in URLContexts {
+      var options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+      options[.sourceApplication] = context.options.sourceApplication
+      options[.annotation] = context.options.annotation
+      options[.openInPlace] = context.options.openInPlace
+      _ = appDelegate.application(UIApplication.shared, open: context.url, options: options)
+    }
+  }
+
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    _ = appDelegate?.application(UIApplication.shared, continue: userActivity) { _ in }
+  }
+}
+
 class ReactNativeDelegate: ExpoReactNativeFactoryDelegate {
   // Extension point for config-plugins
 

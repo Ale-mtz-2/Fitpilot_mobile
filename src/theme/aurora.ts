@@ -85,8 +85,11 @@ export type AuroraTokens = {
   reps: readonly string[];
 };
 
-/** Lean of the selected day's capsule in the week strips. The today card's chamfer keeps its own, steeper cut. */
-export const AURORA_SIGNATURE_ANGLE = 14;
+/**
+ * Lean of the selected day's capsule in the week strips: 0, an upright round capsule (option A
+ * of the «Indicador» board). The today card's chamfer keeps its own cut.
+ */
+export const WEEK_CAPSULE_ANGLE = 0;
 
 export const auroraRadius = { chip: 12, button: 16, card: 22, hero: 28 } as const;
 
