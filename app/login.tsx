@@ -13,24 +13,19 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../src/store/authStore';
 import { AuthBackdrop } from '../src/components/auth/AuthBackdrop';
 import { AuthBrand } from '../src/components/auth/AuthBrand';
 import { AuthPrimaryButton, AuthSecondaryButton } from '../src/components/auth/AuthButtons';
-import { AuthErrorBanner, AuthInfoNote } from '../src/components/auth/AuthNotice';
 import { AuthTextField } from '../src/components/auth/AuthTextField';
+import { BrandWordmark } from '../src/components/auth/BrandWordmark';
 import { TurnstileChallengeModal } from '../src/components/auth/TurnstileChallengeModal';
-import { AuroraGlass } from '../src/components/aurora';
 import { clientForgotPasswordUrl } from '../src/constants/support';
 import { auroraFont, useAurora } from '../src/theme/aurora';
 import { isSmallScreen, isVerySmallScreen } from '../src/utils/responsive';
 import type { LoginCredentials } from '../src/types';
-
-const INFO_PARAGRAPHS = [
-  'Crea tu cuenta desde la app y completa el onboarding para que podamos personalizar tu experiencia.',
-  'Si ya trabajas con un profesional, usa el mismo correo que compartiste con él.',
-] as const;
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -165,78 +160,76 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <View style={styles.spacerTop} />
+
           <Animated.View entering={FadeInDown.duration(560)}>
             <AuthBrand compact={verySmallScreen} />
           </Animated.View>
 
-          <Animated.View entering={FadeInDown.duration(560).delay(80)} style={styles.cardSlot}>
-            <AuroraGlass radius={28} padding={20} elevated>
-              <Text accessibilityRole="header" style={[styles.title, { color: aurora.text }]}>
-                Bienvenido
+          {/* The fields sit straight on the backdrop, with no card around them. */}
+          <Animated.View entering={FadeInDown.duration(560).delay(80)} style={styles.form}>
+            <AuthTextField
+              label="Correo electrónico"
+              value={email}
+              onChangeText={handleChangeEmail}
+              invalid={Boolean(error)}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+            />
+            <AuthTextField
+              label="Contraseña"
+              value={password}
+              onChangeText={handleChangePassword}
+              invalid={Boolean(error)}
+              secureTextEntry
+              autoComplete="password"
+              textContentType="password"
+            />
+
+            {error ? (
+              <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+                <Ionicons name="alert-circle-outline" size={16} color={aurora.tones.rose.ink} style={styles.errorIcon} />
+                <Text style={[styles.errorText, { color: aurora.tones.rose.ink }]}>{error}</Text>
+              </View>
+            ) : null}
+
+            <AuthPrimaryButton
+              title="Iniciar sesión"
+              loadingTitle="Iniciando sesión"
+              onPress={handleLogin}
+              loading={isLoading}
+              disabled={!email.trim() || !password.trim()}
+              style={styles.loginButton}
+            />
+
+            <Pressable
+              onPress={handleForgotPassword}
+              accessibilityRole="link"
+              style={styles.forgotPassword}
+            >
+              <Text style={[styles.forgotPasswordText, { color: aurora.text }]}>
+                Olvidé mi contraseña
               </Text>
-              <Text style={[styles.subtitle, { color: aurora.muted }]}>
-                Inicia sesión o crea tu cuenta para comenzar tu programa
-              </Text>
-
-              {error ? (
-                <AuthErrorBanner
-                  title="No se pudo iniciar sesión"
-                  message={error}
-                  style={styles.banner}
-                />
-              ) : null}
-
-              <AuthTextField
-                label="Correo electrónico"
-                icon="mail-outline"
-                placeholder="tu@email.com"
-                value={email}
-                onChangeText={handleChangeEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-              />
-
-              <AuthTextField
-                label="Contraseña"
-                icon="lock-closed-outline"
-                placeholder="Tu contraseña"
-                value={password}
-                onChangeText={handleChangePassword}
-                secureTextEntry
-                autoComplete="password"
-              />
-
-              <Pressable
-                onPress={handleForgotPassword}
-                accessibilityRole="link"
-                hitSlop={8}
-                style={styles.forgotPassword}
-              >
-                <Text style={[styles.forgotPasswordText, { color: aurora.tones.blue.ink }]}>
-                  Olvidé mi contraseña
-                </Text>
-              </Pressable>
-
-              <AuthPrimaryButton
-                title="Iniciar sesión"
-                onPress={handleLogin}
-                loading={isLoading}
-                disabled={!email.trim() || !password.trim()}
-                style={styles.loginButton}
-              />
-
-              <AuthSecondaryButton
-                title="Crear cuenta nueva"
-                icon="person-add-outline"
-                onPress={() => router.push('/register')}
-                style={styles.createAccount}
-              />
-            </AuroraGlass>
+            </Pressable>
           </Animated.View>
 
-          <Animated.View entering={FadeInDown.duration(560).delay(160)} style={styles.noteSlot}>
-            <AuthInfoNote title="Empieza en FitPilot" paragraphs={INFO_PARAGRAPHS} />
+          <View style={styles.spacerBottom} />
+
+          <Animated.View entering={FadeInDown.duration(560).delay(160)} style={styles.footer}>
+            <AuthSecondaryButton
+              title="Crear cuenta nueva"
+              onPress={() => router.push('/register')}
+              style={styles.createAccount}
+            />
+            <Text style={[styles.professionalNote, { color: aurora.muted }]}>
+              {'¿Ya trabajas con un profesional?\nUsa el mismo correo que compartiste con él.'}
+            </Text>
+            <View accessible accessibilityRole="image" accessibilityLabel="FitPilot" style={styles.signature}>
+              <BrandWordmark width={86} color={aurora.muted} />
+            </View>
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -260,42 +253,64 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
   },
-  cardSlot: {
-    marginTop: 18,
+  spacerTop: {
+    flexGrow: 1,
+    flexBasis: 0,
+    minHeight: 12,
   },
-  title: {
-    ...auroraFont('extrabold'),
-    fontSize: 25,
-    lineHeight: 29,
-    letterSpacing: -0.5,
+  spacerBottom: {
+    flexGrow: 1.4,
+    flexBasis: 0,
+    minHeight: 28,
   },
-  subtitle: {
-    ...auroraFont('medium'),
-    marginTop: 6,
-    fontSize: 14.5,
-    lineHeight: 22,
+  form: {
+    marginTop: 34,
+    gap: 12,
   },
-  banner: {
-    marginTop: 16,
+  error: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 4,
   },
-  forgotPassword: {
-    alignSelf: 'flex-end',
-    marginTop: 4,
-    paddingVertical: 8,
+  errorIcon: {
+    marginTop: 1,
   },
-  forgotPasswordText: {
-    ...auroraFont('bold'),
-    fontSize: 13.5,
+  errorText: {
+    ...auroraFont('semibold'),
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
   },
   loginButton: {
     marginTop: 6,
   },
-  createAccount: {
-    marginTop: 10,
+  forgotPassword: {
+    alignSelf: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    marginTop: -4,
   },
-  noteSlot: {
-    marginTop: 14,
+  forgotPasswordText: {
+    ...auroraFont('bold'),
+    fontSize: 14,
+  },
+  footer: {
+    alignItems: 'center',
+  },
+  createAccount: {
+    alignSelf: 'stretch',
+  },
+  professionalNote: {
+    ...auroraFont('medium'),
+    marginTop: 12,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
+  signature: {
+    marginTop: 22,
   },
 });

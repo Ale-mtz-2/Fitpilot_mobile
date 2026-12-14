@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { AURORA_SIGNATURE_ANGLE } from '../../theme/aurora';
+import { WEEK_CAPSULE_ANGLE } from '../../theme/aurora';
 import { toSvgId } from './AuroraBackdrop';
 
 // A soft halo without SVG blur: concentric strokes that fade outwards.
@@ -29,27 +29,28 @@ type SlantedCapsuleProps = {
 };
 
 /** Size of the canvas a slanted capsule needs, so callers can centre it on a point. */
-export const getSlantedCapsuleBox = (width: number, height: number, angle = AURORA_SIGNATURE_ANGLE) => {
+export const getSlantedCapsuleBox = (width: number, height: number, angle = WEEK_CAPSULE_ANGLE) => {
   const lean = Math.tan((angle * Math.PI) / 180) * (height / 2);
   const margin = Math.ceil(lean + HALO_REACH) + 2;
   return { width: width + margin * 2, height: height + Math.ceil(HALO_REACH) * 2 + 8 };
 };
 
 /** Sideways shift that keeps content on the capsule's slant, `dy` px below (or above) its centre. */
-export const slantShift = (dy: number, angle = AURORA_SIGNATURE_ANGLE) => ({
+export const slantShift = (dy: number, angle = WEEK_CAPSULE_ANGLE) => ({
   transform: [{ translateX: dy * Math.tan((angle * Math.PI) / 180) }],
 });
 
 /**
- * A capsule leaning from top-left to bottom-right. Android ignores `skewX` on views, so the
- * slant is drawn in SVG, where the skew is part of the shape itself.
+ * The week strips' day capsule, upright by default; with an `angle` it leans from top-left to
+ * bottom-right. Android ignores `skewX` on views, so any slant is drawn in SVG, where the skew
+ * is part of the shape itself.
  */
 export const SlantedCapsule = ({
   width,
   height,
   colors,
   fillOpacity = 1,
-  angle = AURORA_SIGNATURE_ANGLE,
+  angle = WEEK_CAPSULE_ANGLE,
   stroke,
   strokeOpacity = 1,
   strokeWidth = 0,

@@ -1,16 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Button, Card, SegmentedControl } from '../common';
+import {
+  AuroraButton,
+  AuroraCard,
+  AuroraSegmented,
+  IconBadge,
+  ReadinessRing,
+} from '../aurora';
 import { useConnectedHealthFeedback } from '../../hooks/useConnectedHealthFeedback';
 import { getConnectedHealthStateCopy } from '../../utils/connectedHealthFeedback';
-import {
-  borderRadius,
-  fontSize,
-  spacing,
-} from '../../constants/colors';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { auroraFont, auroraType, useAurora, type AuroraTone } from '../../theme/aurora';
 import type { ConnectedHealthFeedbackRange } from '../../types/connectedHealthFeedback';
 import {
   ConnectedHealthCardSkeleton,
@@ -33,9 +34,15 @@ const RANGE_OPTIONS = [
 const toRange = (value: RangeKey): ConnectedHealthFeedbackRange =>
   Number(value) as ConnectedHealthFeedbackRange;
 
+const READINESS_TONE: Record<string, AuroraTone> = {
+  good: 'emerald',
+  low: 'amber',
+  watch: 'amber',
+};
+
+/** Pestaña Salud de Medidas: recuperación, métricas, historial y señales de salud conectada. */
 export const ConnectedHealthFeedbackDetail: React.FC = () => {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
   const [rangeKey, setRangeKey] = useState<RangeKey>('14');
   const range = toRange(rangeKey);
   const {
@@ -58,39 +65,33 @@ export const ConnectedHealthFeedbackDetail: React.FC = () => {
     autoSync: true,
   });
   const stateCopy = getConnectedHealthStateCopy(connectionState, feedback.sourceLabel);
-  const statusColor = useMemo(() => {
-    if (feedback.readiness.status === 'good') {
-      return theme.colors.success;
-    }
-
-    if (feedback.readiness.status === 'low' || feedback.readiness.status === 'watch') {
-      return theme.colors.warning;
-    }
-
-    return theme.colors.primary;
-  }, [feedback.readiness.status, theme.colors.primary, theme.colors.success, theme.colors.warning]);
+  const readinessTone = READINESS_TONE[feedback.readiness.status] ?? 'violet';
   const showLoading = isLoading && !feedback.hasRealData;
 
   return (
     <View style={styles.container}>
-      <Card style={styles.heroCard} padding="lg">
+      <AuroraCard elevated radius={28} padding={20} style={styles.hero}>
         <View style={styles.heroHeader}>
-          <View style={styles.heroTitleWrap}>
-            <View style={styles.heroIcon}>
-              <Ionicons name="pulse-outline" size={22} color={theme.colors.primary} />
-            </View>
-            <View style={styles.heroCopy}>
-              <Text style={styles.eyebrow}>Salud</Text>
-              <Text style={styles.title}>Recuperación y energía</Text>
-              <Text style={styles.subtitle}>
-                Fuente: {feedback.sourceLabel} - {feedback.latestDateLabel}
-              </Text>
-            </View>
+          <IconBadge icon="pulse-outline" tone="rose" variant="solid" size={44} />
+          <View style={styles.flexCopy}>
+            <Text style={[auroraType.label, { color: aurora.tones.rose.ink }]}>Salud</Text>
+            <Text style={[auroraType.title, { color: aurora.text }]}>Recuperación y energía</Text>
           </View>
-          <ConnectedHealthFreshnessBadge feedback={feedback} isSyncing={isSyncing} />
         </View>
 
-        <SegmentedControl
+        <View style={styles.badgeRow}>
+          <ConnectedHealthFreshnessBadge feedback={feedback} isSyncing={isSyncing} />
+          {feedback.latestDateLabel ? (
+            <Text style={[styles.caption, { color: aurora.faint }]}>
+              Datos hasta {feedback.latestDateLabel}
+            </Text>
+          ) : null}
+        </View>
+
+        <AuroraSegmented
+          variant="tone"
+          tone="violet"
+          accessibilityLabel="Periodo"
           options={RANGE_OPTIONS}
           value={rangeKey}
           onChange={setRangeKey}
@@ -99,18 +100,20 @@ export const ConnectedHealthFeedbackDetail: React.FC = () => {
         {showLoading ? (
           <ConnectedHealthCardSkeleton />
         ) : feedback.hasRealData ? (
-          <View style={styles.readinessPanel}>
-            <View style={[styles.readinessScore, { borderColor: `${statusColor}44` }]}>
-              <Text style={[styles.readinessScoreText, { color: statusColor }]}>
-                {feedback.readiness.score == null
-                  ? '--'
-                  : Math.round(feedback.readiness.score)}
+          <View style={[styles.readiness, { backgroundColor: aurora.surface2 }]}>
+            <ReadinessRing
+              score={feedback.readiness.score == null ? null : Math.round(feedback.readiness.score)}
+              tone={readinessTone}
+              size={86}
+              stroke={8}
+            />
+            <View style={styles.flexCopy}>
+              <Text style={[styles.readinessTitle, { color: aurora.text }]}>
+                {feedback.readiness.title}
               </Text>
-              <Text style={styles.readinessScoreLabel}>score</Text>
-            </View>
-            <View style={styles.readinessCopy}>
-              <Text style={styles.readinessTitle}>{feedback.readiness.title}</Text>
-              <Text style={styles.readinessMessage}>{feedback.readiness.message}</Text>
+              <Text style={[styles.readinessMessage, { color: aurora.muted }]}>
+                {feedback.readiness.message}
+              </Text>
             </View>
           </View>
         ) : (
@@ -148,45 +151,53 @@ export const ConnectedHealthFeedbackDetail: React.FC = () => {
         )}
 
         {needsPermissionUpgradeCta && feedback.hasRealData ? (
-          <Text style={styles.partialPermissionsText}>
-            Permisos incompletos
-            {missingPermissionsLabel ? `: faltan ${missingPermissionsLabel}` : ''}. Actívalos
-            desde el botón de permisos para completar tu recuperación.
-          </Text>
+          <View style={[styles.notice, { backgroundColor: aurora.tones.amber.soft }]}>
+            <Ionicons name="warning-outline" size={15} color={aurora.tones.amber.ink} />
+            <Text style={[styles.noticeText, { color: aurora.tones.amber.ink }]}>
+              Permisos incompletos
+              {missingPermissionsLabel ? `: faltan ${missingPermissionsLabel}` : ''}. Actívalos
+              en Ajustes para completar tu recuperación.
+            </Text>
+          </View>
         ) : null}
 
         <ConnectedHealthErrorText
           message={syncError ?? error ?? feedback.lastSyncErrorMessage}
         />
-      </Card>
+
+        {/* Los datos ya se releen del dispositivo al entrar y al volver a la pantalla;
+            subirlos al backend ocurre solo y en silencio. Lo único que queda aquí es el
+            acceso a la configuración. */}
+        {feedback.hasRealData ? (
+          <AuroraButton
+            label="Ajustes de salud conectada"
+            icon="options-outline"
+            variant="outline"
+            tone="neutral"
+            height={46}
+            onPress={() => router.push('/profile/connected-health' as never)}
+          />
+        ) : null}
+      </AuroraCard>
 
       {feedback.hasRealData ? (
         <>
-          {/* Los datos ya se releen del dispositivo al entrar y al volver a la pantalla;
-              subirlos al backend ocurre solo y en silencio. Lo único que queda aquí es el
-              acceso a la configuración. */}
-          <View style={styles.actionsRow}>
-            <Button
-              title="Ajustes"
-              variant="secondary"
-              onPress={() => router.push('/profile/connected-health' as never)}
-              icon={<Ionicons name="settings-outline" size={17} color={theme.colors.primary} />}
-              style={styles.actionButton}
-            />
-          </View>
-
-          <Card style={styles.sectionCard} padding="md">
+          <AuroraCard radius={24}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Métricas relevantes</Text>
-              <Button
-                title="Refrescar"
-                size="sm"
+              <Text style={[auroraType.headline, styles.flexCopy, { color: aurora.text }]}>
+                Métricas relevantes
+              </Text>
+              <AuroraButton
+                label="Refrescar"
+                icon="refresh"
                 variant="ghost"
+                tone="violet"
+                height={40}
+                loading={isRefreshing}
+                disabled={isSyncing}
                 onPress={() => {
                   void refresh();
                 }}
-                disabled={isSyncing}
-                isLoading={isRefreshing}
               />
             </View>
             <View style={styles.metricsGrid}>
@@ -194,159 +205,62 @@ export const ConnectedHealthFeedbackDetail: React.FC = () => {
                 <ConnectedHealthMetricTile key={metric.key} metric={metric} compact />
               ))}
             </View>
-          </Card>
+          </AuroraCard>
 
           <ConnectedHealthHistoryCard history={history} isRefreshing={isRefreshing} />
 
-          <Card style={styles.sectionCard} padding="md">
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Señales accionables</Text>
-              <Text style={styles.sectionMeta}>{range} días</Text>
-            </View>
-            <ConnectedHealthInsightList insights={feedback.insights} />
-          </Card>
+          {feedback.insights.length ? (
+            <AuroraCard radius={24}>
+              <View style={styles.sectionHeader}>
+                <Text style={[auroraType.headline, styles.flexCopy, { color: aurora.text }]}>
+                  Señales accionables
+                </Text>
+                <Text style={[styles.caption, { color: aurora.faint }]}>{range} días</Text>
+              </View>
+              <ConnectedHealthInsightList insights={feedback.insights} />
+            </AuroraCard>
+          ) : null}
         </>
       ) : null}
     </View>
   );
 };
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    container: {
-      gap: spacing.md,
-      paddingBottom: spacing.lg,
-    },
-    heroCard: {
-      gap: spacing.md,
-    },
-    heroHeader: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      flexWrap: 'wrap',
-      gap: spacing.md,
-    },
-    heroTitleWrap: {
-      flex: 1,
-      minWidth: 220,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-    },
-    heroIcon: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.primarySoft,
-      borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
-    },
-    heroCopy: {
-      flex: 1,
-      gap: 3,
-    },
-    eyebrow: {
-      fontSize: fontSize.xs,
-      fontWeight: '800',
-      color: theme.colors.primary,
-      textTransform: 'uppercase',
-      letterSpacing: 0.4,
-    },
-    title: {
-      fontSize: fontSize.xl,
-      fontWeight: '900',
-      color: theme.colors.textPrimary,
-    },
-    subtitle: {
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 19,
-    },
-    readinessPanel: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      padding: spacing.md,
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    readinessScore: {
-      width: 78,
-      height: 78,
-      borderRadius: 39,
-      borderWidth: 6,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surface,
-    },
-    readinessScoreText: {
-      fontSize: fontSize['2xl'],
-      fontWeight: '900',
-      fontVariant: ['tabular-nums'],
-    },
-    readinessScoreLabel: {
-      fontSize: 10,
-      fontWeight: '800',
-      color: theme.colors.textMuted,
-      textTransform: 'uppercase',
-    },
-    readinessCopy: {
-      flex: 1,
-      gap: spacing.xs,
-    },
-    readinessTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '900',
-      color: theme.colors.textPrimary,
-    },
-    readinessMessage: {
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
-    },
-    actionsRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    actionButton: {
-      flex: 1,
-      minWidth: 150,
-    },
-    sectionCard: {
-      gap: spacing.md,
-    },
-    sectionHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-      flexWrap: 'wrap',
-    },
-    sectionTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '900',
-      color: theme.colors.textPrimary,
-    },
-    sectionMeta: {
-      fontSize: fontSize.xs,
-      fontWeight: '800',
-      color: theme.colors.textMuted,
-      textTransform: 'uppercase',
-    },
-    metricsGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    partialPermissionsText: {
-      fontSize: fontSize.xs,
-      color: theme.colors.warning,
-      lineHeight: 16,
-    },
-  });
+const styles = StyleSheet.create({
+  container: { gap: 16 },
+  hero: { gap: 14 },
+  heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  flexCopy: { flex: 1, minWidth: 0 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  caption: { ...auroraType.caption },
+  readiness: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    padding: 14,
+    borderRadius: 20,
+  },
+  readinessTitle: { ...auroraFont('extrabold'), fontSize: 16 },
+  readinessMessage: { ...auroraType.caption, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  notice: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
+  noticeText: { ...auroraFont('semibold'), flex: 1, fontSize: 12.5, lineHeight: 18 },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 10,
+  },
+  metricsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+  },
+});
