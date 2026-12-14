@@ -1,0 +1,4 @@
+# Fingerprint (runtimeVersion de expo-updates): Podfile.lock lo regenera `pod install` en cada build
+# y sus checksums cambian según la versión de CocoaPods y la máquina. Las dependencias nativas
+# ya entran en el fingerprint por los paquetes de node_modules y el Podfile.
+ios/Podfile.lock
