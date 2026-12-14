@@ -9,18 +9,31 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type StyleProp,
+  type TextInputProps,
+  type ViewStyle,
 } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Input, PhoneInput } from '../src/components/common';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { AuthBackdrop } from '../src/components/auth/AuthBackdrop';
+import { AuthPrimaryButton, AuthSecondaryButton } from '../src/components/auth/AuthButtons';
 import { TurnstileChallengeModal } from '../src/components/auth/TurnstileChallengeModal';
-import { brandColors, borderRadius, fontSize, scaledFontSize, spacing } from '../src/constants/colors';
+import { AuroraGlass } from '../src/components/aurora';
+import { CountryPicker, type CountryItem } from '../src/vendor/countryPicker';
+import { scaledFontSize } from '../src/constants/colors';
 import { registrationService } from '../src/services/registration';
 import { useAuthStore } from '../src/store/authStore';
-import { useThemedStyles, type AppTheme } from '../src/theme';
-import { getResponsiveMaxWidth } from '../src/utils/responsive';
+import { auroraFont, useAurora } from '../src/theme/aurora';
+import {
+  buildE164Phone,
+  DEFAULT_PHONE_COUNTRY,
+  sanitizePhoneDigits,
+  splitE164Phone,
+} from '../src/utils/phone';
 import type { ApiError } from '../src/types';
 
 type PhoneAvailabilityStatus =
@@ -45,16 +58,234 @@ const createSignupSessionId = () =>
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
+type RegisterTextFieldProps = Omit<TextInputProps, 'value' | 'onChangeText'> & {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
+  invalid?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
+};
+
+/** Aurora field of this form: the label sits above the box, which floats a blue ring on focus. */
+const RegisterTextField = ({
+  label,
+  value,
+  onChangeText,
+  icon,
+  invalid = false,
+  secureTextEntry,
+  containerStyle,
+  style,
+  onFocus,
+  onBlur,
+  ...rest
+}: RegisterTextFieldProps) => {
+  const aurora = useAurora();
+  const [focused, setFocused] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const isPassword = secureTextEntry !== undefined;
+  const ring = invalid ? aurora.tones.rose : aurora.tones.blue;
+
+  return (
+    <View style={containerStyle}>
+      <Text style={[styles.fieldLabel, { color: aurora.text }]}>{label}</Text>
+      <View
+        style={[
+          styles.fieldBox,
+          isPassword ? styles.passwordBox : null,
+          {
+            backgroundColor: aurora.surface,
+            borderColor: invalid ? aurora.tones.rose.tone : focused ? aurora.tones.blue.tone : aurora.borderStrong,
+            boxShadow: focused ? `0px 0px 0px 4px ${ring.soft}` : undefined,
+          },
+        ]}
+      >
+        {icon ? (
+          <Ionicons
+            name={icon}
+            size={18}
+            color={focused ? aurora.tones.blue.ink : aurora.faint}
+            style={styles.fieldIcon}
+          />
+        ) : null}
+        <TextInput
+          accessibilityLabel={label}
+          selectionColor={aurora.tones.blue.tone}
+          cursorColor={aurora.tones.blue.tone}
+          value={value}
+          onChangeText={onChangeText}
+          placeholderTextColor={aurora.faint}
+          secureTextEntry={isPassword && !revealed}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+          style={[
+            styles.fieldInput,
+            isPassword ? styles.fieldInputWithToggle : null,
+            { color: aurora.text },
+            style,
+          ]}
+          {...rest}
+        />
+        {isPassword ? (
+          <Pressable
+            onPress={() => setRevealed((current) => !current)}
+            accessibilityRole="button"
+            accessibilityLabel={revealed ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            style={styles.reveal}
+          >
+            <Ionicons
+              name={revealed ? 'eye-off-outline' : 'eye-outline'}
+              size={18}
+              color={aurora.faint}
+            />
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+};
+
+type PhoneFieldProps = {
+  value: string;
+  onChangeValue: (value: string) => void;
+  note?: string;
+  noteTone?: 'faint' | 'emerald' | 'rose';
+};
+
+/** Country chip + national number, kept in E164 so the availability check is unchanged. */
+const PhoneField = ({ value, onChangeValue, note, noteTone = 'faint' }: PhoneFieldProps) => {
+  const aurora = useAurora();
+  const [focused, setFocused] = useState(false);
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [country, setCountry] = useState<CountryItem>(DEFAULT_PHONE_COUNTRY);
+  const [nationalNumber, setNationalNumber] = useState('');
+
+  useEffect(() => {
+    const nextValue = splitE164Phone(value);
+    setCountry(nextValue.country);
+    setNationalNumber(nextValue.nationalNumber);
+  }, [value]);
+
+  const handleNumberChange = (text: string) => {
+    const digits = sanitizePhoneDigits(text);
+    setNationalNumber(digits);
+    onChangeValue(buildE164Phone(country, digits));
+  };
+
+  const handleCountrySelect = (item: CountryItem) => {
+    setCountry(item);
+    setPickerVisible(false);
+    onChangeValue(buildE164Phone(item, nationalNumber));
+  };
+
+  const noteColor =
+    noteTone === 'rose'
+      ? aurora.tones.rose.ink
+      : noteTone === 'emerald'
+        ? aurora.tones.emerald.ink
+        : aurora.faint;
+
+  return (
+    <View>
+      <Text style={[styles.fieldLabel, { color: aurora.text }]}>Teléfono</Text>
+      <View
+        style={[
+          styles.fieldBox,
+          styles.phoneBox,
+          {
+            backgroundColor: aurora.surface,
+            borderColor: focused ? aurora.tones.blue.tone : aurora.borderStrong,
+            boxShadow: focused ? `0px 0px 0px 4px ${aurora.tones.blue.soft}` : undefined,
+          },
+        ]}
+      >
+        <Pressable
+          onPress={() => setPickerVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Cambiar país"
+          style={[styles.countryChip, { backgroundColor: aurora.surface2 }]}
+        >
+          <Text style={[styles.countryChipText, { color: aurora.text }]}>
+            {country.code} {country.dial_code}
+          </Text>
+        </Pressable>
+        <TextInput
+          accessibilityLabel="Teléfono"
+          value={nationalNumber}
+          onChangeText={handleNumberChange}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          placeholder="55 1234 5678"
+          placeholderTextColor={aurora.faint}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          selectionColor={aurora.tones.blue.tone}
+          cursorColor={aurora.tones.blue.tone}
+          style={[styles.fieldInput, styles.phoneInput, { color: aurora.text }]}
+        />
+      </View>
+      {note ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.fieldNote, { color: noteColor }]}
+        >
+          {note}
+        </Text>
+      ) : null}
+      <CountryPicker
+        show={pickerVisible}
+        lang="es"
+        initialState={country.dial_code}
+        inputPlaceholder="Busca un país"
+        searchMessage="No encontramos resultados"
+        onBackdropPress={() => setPickerVisible(false)}
+        pickerButtonOnPress={handleCountrySelect}
+        style={{
+          modal: {
+            backgroundColor: aurora.surface,
+            height: '72%',
+            paddingHorizontal: 20,
+            paddingTop: 28,
+            borderTopLeftRadius: 28,
+            borderTopRightRadius: 28,
+          },
+          textInput: {
+            backgroundColor: aurora.surface2,
+            borderRadius: 15,
+            borderWidth: 1,
+            borderColor: aurora.borderStrong,
+            paddingHorizontal: 16,
+            color: aurora.text,
+            fontSize: 15,
+          },
+          countryButtonStyles: {
+            borderBottomColor: aurora.border,
+          },
+          dialCode: { color: aurora.muted },
+          countryName: { color: aurora.text },
+        }}
+      />
+    </View>
+  );
+};
+
 export default function RegisterScreen() {
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { completeSignupSession, isAuthenticated, user } = useAuthStore();
 
   const scaledText = useMemo(
     () => ({
-      headerTitle: { fontSize: scaledFontSize('2xl', width) },
-      headerSubtitle: { fontSize: scaledFontSize('xs', width) },
+      headerTitle: { fontSize: scaledFontSize('3xl', width) },
+      headerSubtitle: { fontSize: scaledFontSize('sm', width) },
       stepPillText: { fontSize: scaledFontSize('xs', width) },
       cardSubtitle: { fontSize: scaledFontSize('sm', width) },
       errorText: { fontSize: scaledFontSize('sm', width) },
@@ -329,230 +560,477 @@ export default function RegisterScreen() {
     setIsSendingCode(false);
   };
 
+  const passwordScore = (() => {
+    if (!password) return 0;
+    if (password.length < 8) return 1;
+    if (/\d/.test(password) && /[a-z]/i.test(password)) {
+      return password.length >= 12 ? 4 : 3;
+    }
+    return 2;
+  })();
+  const strengthTone =
+    passwordScore <= 2
+      ? aurora.tones.rose.tone
+      : passwordScore === 3
+        ? '#d97706'
+        : aurora.tones.emerald.tone;
+  const strengthInk =
+    passwordScore === 1
+      ? aurora.tones.rose.ink
+      : passwordScore === 3
+        ? aurora.tones.amber.ink
+        : passwordScore === 4
+          ? aurora.tones.emerald.ink
+          : aurora.faint;
+  const strengthLabel =
+    passwordScore <= 1
+      ? 'Mínimo 8 caracteres.'
+      : passwordScore === 2
+        ? 'Aceptable: suma números.'
+        : passwordScore === 3
+          ? 'Buena contraseña.'
+          : 'Muy segura.';
+  const resendBlocked = resendCountdown > 0 || isSendingCode;
+
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <LinearGradient
-        colors={[brandColors.navy, brandColors.sky]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.header, { paddingTop: insets.top + spacing.md }]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Volver al inicio de sesión"
-          onPress={() => router.replace('/login')}
-          style={styles.backButton}
-        >
-          <Ionicons name="chevron-back" size={20} color="#ffffff" />
-        </Pressable>
+    <View style={[styles.root, { backgroundColor: aurora.ground }]}>
+      <AuthBackdrop width={width} height={height} />
 
-        <Text style={[styles.headerTitle, scaledText.headerTitle]}>Crea tu cuenta</Text>
-        <Text
-          style={[
-            styles.headerSubtitle,
-            scaledText.headerSubtitle,
-            { maxWidth: getResponsiveMaxWidth(320, spacing.md, width) },
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingTop: insets.top + 18,
+              paddingBottom: Math.max(insets.bottom + 28, 28),
+            },
           ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          Verifica tu correo y completa tu onboarding personalizado.
-        </Text>
-      </LinearGradient>
-
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[
-          styles.content,
-          {
-            flexGrow: 1,
-            paddingBottom: Math.max(insets.bottom + spacing.xl, spacing.xl),
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.stepPill}>
-          <Text style={[styles.stepPillText, scaledText.stepPillText]}>
-            {step === 'details' ? '1 de 2 - Datos de cuenta' : '2 de 2 - Verificación'}
-          </Text>
-        </View>
-
-        {formError ? (
-          <View style={styles.errorCard}>
-            <Ionicons name="alert-circle-outline" size={20} color={styles.errorText.color} />
-            <Text style={[styles.errorText, scaledText.errorText]}>{formError}</Text>
-          </View>
-        ) : null}
-
-        {step === 'details' ? (
-          <View style={styles.card}>
-            <Input
-              label="Nombre"
-              placeholder="Tu nombre"
-              value={firstName}
-              onChangeText={(value) => {
-                setFirstName(value);
-                setFormError(null);
-              }}
-              autoComplete="given-name"
-              icon="person-outline"
-              compact
-            />
-
-            <Input
-              label="Apellido"
-              placeholder="Tu apellido"
-              value={lastName}
-              onChangeText={(value) => {
-                setLastName(value);
-                setFormError(null);
-              }}
-              autoComplete="family-name"
-              icon="person-outline"
-              compact
-            />
-
-            <Input
-              label="Correo electronico"
-              placeholder="tu@email.com"
-              value={email}
-              onChangeText={(value) => {
-                setEmail(value);
-                setFormError(null);
-              }}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              icon="mail-outline"
-              error={email.trim() && !isEmailValid ? 'Correo inválido.' : undefined}
-              compact
-            />
-
-            <PhoneInput
-              label="Teléfono"
-              value={phoneNumber}
-              onChangeValue={(value) => {
-                setPhoneNumber(value);
-                setFormError(null);
-              }}
-              error={phoneError}
-              helperText={phoneHelperText}
-              compact
-            />
-
-            <Input
-              label="Contraseña"
-              placeholder="Mínimo 8 caracteres"
-              value={password}
-              onChangeText={(value) => {
-                setPassword(value);
-                setFormError(null);
-              }}
-              secureTextEntry
-              autoComplete="new-password"
-              icon="lock-closed-outline"
-              error={password && !isPasswordValid ? 'Mínimo 8 caracteres.' : undefined}
-              compact
-            />
-
-            <Input
-              label="Confirmar contraseña"
-              placeholder="Repite tu contraseña"
-              value={confirmPassword}
-              onChangeText={(value) => {
-                setConfirmPassword(value);
-                setFormError(null);
-              }}
-              secureTextEntry
-              autoComplete="new-password"
-              icon="lock-closed-outline"
-              error={
-                confirmPassword && !doPasswordsMatch
-                  ? 'Las contraseñas no coinciden.'
-                  : undefined
-              }
-              compact
-            />
-
-            <Button
-              title="Enviar código de verificación"
-              onPress={openCaptcha}
-              isLoading={isSendingCode}
-              disabled={!canSendCode}
-              fullWidth
-              size="md"
-              style={styles.primaryAction}
-            />
-          </View>
-        ) : (
-          <View style={styles.card}>
-            <View style={styles.verificationHeader}>
-              <View style={styles.verificationIcon}>
-                <Ionicons name="shield-checkmark-outline" size={24} color={brandColors.sky} />
-              </View>
-              <View style={styles.verificationCopy}>
-                <Text style={styles.cardTitle}>Verifica tu correo</Text>
-                <Text style={[styles.cardSubtitle, scaledText.cardSubtitle]}>
-                  Captura el código de 6 dígitos que enviamos a {normalizedEmail}.
-                </Text>
-              </View>
-            </View>
-
-            {verificationMessage ? (
-              <View style={styles.successCard}>
-                <Ionicons name="checkmark-circle-outline" size={18} color={styles.successText.color} />
-                <Text style={styles.successText}>{verificationMessage}</Text>
-              </View>
-            ) : null}
-
-            <TextInput
-              value={verificationCode}
-              onChangeText={(value) => {
-                setVerificationCode(value.replace(/\D/g, '').slice(0, 6));
-                setFormError(null);
-              }}
-              keyboardType="number-pad"
-              maxLength={6}
-              placeholder="000000"
-              placeholderTextColor={styles.codeInputPlaceholder.color}
-              style={styles.codeInput}
-            />
-
-            <Button
-              title={isCreatingAccount ? 'Creando cuenta...' : 'Crear cuenta'}
-              onPress={verifyAndCreateAccount}
-              isLoading={isVerifyingCode || isCreatingAccount}
-              disabled={verificationCode.trim().length !== 6}
-              fullWidth
-              style={styles.primaryAction}
-            />
-
+          <View style={styles.header}>
             <Pressable
-              onPress={openCaptcha}
-              disabled={resendCountdown > 0 || isSendingCode}
+              accessibilityRole="button"
+              accessibilityLabel="Volver al inicio de sesión"
+              onPress={() => router.replace('/login')}
               style={[
-                styles.secondaryAction,
-                resendCountdown > 0 || isSendingCode ? styles.secondaryActionDisabled : null,
+                styles.backButton,
+                {
+                  backgroundColor: aurora.glass,
+                  borderColor: aurora.glassBorder,
+                  boxShadow: aurora.shadow,
+                },
               ]}
             >
-              <Text style={styles.secondaryActionText}>
-                {resendCountdown > 0
-                  ? `Reenviar código en ${resendCountdown}s`
-                  : 'Reenviar código'}
-              </Text>
+              <Ionicons name="chevron-back" size={20} color={aurora.text} />
             </Pressable>
-
-            <Pressable onPress={handleBackToDetails} style={styles.backToDetailsButton}>
-              <Text style={styles.backToDetailsText}>Editar datos de cuenta</Text>
-            </Pressable>
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="FitPilot"
+              style={styles.headerLogo}
+            >
+              <Svg width={44} height={33} viewBox="300 237 420 317">
+                <Circle cx={551.23} cy={326.53} r={22.67} fill="#67b6df" />
+                <Path
+                  fill={aurora.text}
+                  d="m353.3 317.15 129 64.2c9.22 5.82 12.63 17.52 13.5 31.8-4.04-11.79-12.3-17.7-32.1-26.85l-119.85-57.15c5.7 26.55 19.69 45.45 43.35 62.1 7.35 6.9 53.65 24.87 88.05 37.95 10 4.86 15.73 14.37 16.95 28.8-2.25-5.7-13.96-12.47-29.25-17.55-33.97-11.98-59.92-22.98-73.35-30.15 8.47 30.77 30.46 50.93 66.15 60.3 33.95 7.85 45.4 27.78 42.88 55.2l45.52-99c9.9-35.5 1.19-61.96-29.76-77.6L308.59 246.8c4.37 30.32 15.2 51.28 44.7 70.35Z"
+                />
+                <Path
+                  fill="#67b6df"
+                  d="M710.3 413.9c-.22-30.36-18.45-49.05-49.5-51.6H550.85c10.88 15.67 13.5 34.65 9.9 58.2 9.19-5.08 27.6-5.61 50.76-4.4l7.44-27.74c.79-3.18 3.16-4.79 6.91-5.06h6.83c6.15 1.28 6.83 6 5.92 10.05l-16.71 64.26c-1.82 6.84-4.28 9.6-9.69 10.74h-4.5c-2.73-.62-5.14-1.49-6.38-3.43-1.17-1.83-1.27-4.64-.78-7.92l6.16-23H574.7c-8.1.9-13.57 4.43-18.6 8.55-6.18 5.49-10.99 12.4-14.2 20.95l-37.1 80.9h48.6l25.24-52.93.67-1.37h63.19c40.05-3.49 69.5-40.69 67.8-76.2Zm-67.35 44.7h-6.9c-4-.48-5.61-3.1-4.21-8.4l12.86-48.16c.3-3.04 2.23-3.93 4.85-3.94h7.5c3.16 1.11 3.89 2.9 3.5 6.37l-13.26 49.67c-.51 2.81-2.1 4.09-4.34 4.46Zm30.64-35.16-4.09 17.31c-.59 2.67-1.84 3.71-3.47 3.79h-4.33c-2.58-.12-4.21-1.46-3.2-6.13l4.28-16.37c.61-3.2 2.12-4.51 4.32-4.38l2.55.1c3.57.6 4.81 2.54 3.94 5.67Z"
+                />
+              </Svg>
+            </View>
           </View>
-        )}
 
-        <Pressable onPress={() => router.replace('/login')} style={styles.signInLink}>
-          <Text style={[styles.signInText, scaledText.signInText]}>Ya tengo cuenta</Text>
-        </Pressable>
-      </ScrollView>
+          <Animated.View entering={FadeInDown.duration(560)} style={styles.titleBlock}>
+            <Text style={[styles.title, scaledText.headerTitle, { color: aurora.text }]}>
+              Crea tu cuenta
+            </Text>
+            <Text
+              style={[styles.subtitle, scaledText.headerSubtitle, { color: aurora.muted }]}
+            >
+              Verifica tu correo y completa tu onboarding personalizado.
+            </Text>
+            <View style={styles.progressRow}>
+              <Text
+                style={[
+                  styles.progressLabel,
+                  scaledText.stepPillText,
+                  { color: aurora.tones.blue.ink },
+                ]}
+              >
+                {step === 'details'
+                  ? '1 de 2 · Datos de cuenta'
+                  : '2 de 2 · Verificación'}
+              </Text>
+              <View style={styles.progressSegments}>
+                <LinearGradient
+                  colors={aurora.tones.blue.gradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.progressSegment}
+                />
+                {step === 'verify-email' ? (
+                  <LinearGradient
+                    colors={aurora.tones.blue.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.progressSegment}
+                  />
+                ) : (
+                  <View
+                    style={[styles.progressSegment, { backgroundColor: aurora.surface3 }]}
+                  />
+                )}
+              </View>
+            </View>
+          </Animated.View>
+
+          {formError ? (
+            <Animated.View
+              entering={FadeInDown.duration(420)}
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.errorCard,
+                {
+                  backgroundColor: aurora.tones.rose.soft,
+                  borderColor: aurora.tones.rose.line,
+                },
+              ]}
+            >
+              <Ionicons
+                name="alert-circle-outline"
+                size={18}
+                color={aurora.tones.rose.ink}
+                style={styles.errorIcon}
+              />
+              <Text
+                style={[
+                  styles.errorText,
+                  scaledText.errorText,
+                  { color: aurora.tones.rose.ink },
+                ]}
+              >
+                {formError}
+              </Text>
+            </Animated.View>
+          ) : null}
+
+          {step === 'details' ? (
+            <Animated.View entering={FadeInDown.duration(560).delay(60)}>
+              <AuroraGlass radius={28} elevated style={styles.card}>
+                <View style={styles.cardInner}>
+                  <View style={styles.nameRow}>
+                    <RegisterTextField
+                      label="Nombre"
+                      placeholder="Tu nombre"
+                      value={firstName}
+                      onChangeText={(value) => {
+                        setFirstName(value);
+                        setFormError(null);
+                      }}
+                      autoComplete="given-name"
+                      containerStyle={styles.nameField}
+                    />
+                    <RegisterTextField
+                      label="Apellido"
+                      placeholder="Tu apellido"
+                      value={lastName}
+                      onChangeText={(value) => {
+                        setLastName(value);
+                        setFormError(null);
+                      }}
+                      autoComplete="family-name"
+                      containerStyle={styles.nameField}
+                    />
+                  </View>
+
+                  <RegisterTextField
+                    label="Correo electrónico"
+                    placeholder="tu@email.com"
+                    value={email}
+                    onChangeText={(value) => {
+                      setEmail(value);
+                      setFormError(null);
+                    }}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    icon="mail-outline"
+                    invalid={Boolean(email.trim() && !isEmailValid)}
+                    containerStyle={styles.spacedField}
+                  />
+
+                  <PhoneField
+                    value={phoneNumber}
+                    onChangeValue={(value) => {
+                      setPhoneNumber(value);
+                      setFormError(null);
+                    }}
+                    note={phoneError ?? phoneHelperText}
+                    noteTone={
+                      phoneError
+                        ? 'rose'
+                        : phoneAvailability === 'available'
+                          ? 'emerald'
+                          : 'faint'
+                    }
+                  />
+
+                  <RegisterTextField
+                    label="Contraseña"
+                    placeholder="Mínimo 8 caracteres"
+                    value={password}
+                    onChangeText={(value) => {
+                      setPassword(value);
+                      setFormError(null);
+                    }}
+                    secureTextEntry
+                    autoComplete="new-password"
+                    icon="lock-closed-outline"
+                    invalid={Boolean(password && !isPasswordValid)}
+                    containerStyle={styles.spacedField}
+                  />
+                  <View style={styles.strengthBars} accessibilityElementsHidden>
+                    {[1, 2, 3, 4].map((level) => (
+                      <View
+                        key={level}
+                        style={[
+                          styles.strengthBar,
+                          {
+                            backgroundColor:
+                              passwordScore >= level ? strengthTone : aurora.surface3,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  <Text style={[styles.strengthLabel, { color: strengthInk }]}>
+                    {strengthLabel}
+                  </Text>
+
+                  <RegisterTextField
+                    label="Confirmar contraseña"
+                    placeholder="Repite tu contraseña"
+                    value={confirmPassword}
+                    onChangeText={(value) => {
+                      setConfirmPassword(value);
+                      setFormError(null);
+                    }}
+                    secureTextEntry
+                    autoComplete="new-password"
+                    icon="lock-closed-outline"
+                    invalid={Boolean(confirmPassword && !doPasswordsMatch)}
+                    containerStyle={styles.confirmField}
+                  />
+                  {confirmPassword && !doPasswordsMatch ? (
+                    <Text
+                      accessibilityRole="alert"
+                      style={[styles.matchNote, { color: aurora.tones.rose.ink }]}
+                    >
+                      Las contraseñas no coinciden.
+                    </Text>
+                  ) : confirmPassword && doPasswordsMatch ? (
+                    <Text style={[styles.matchNote, { color: aurora.tones.emerald.ink }]}>
+                      Coinciden.
+                    </Text>
+                  ) : null}
+
+                  <AuthPrimaryButton
+                    title="Enviar código de verificación"
+                    loadingTitle="Enviando código"
+                    onPress={openCaptcha}
+                    loading={isSendingCode}
+                    disabled={!canSendCode}
+                    style={styles.primaryAction}
+                  />
+
+                  <View style={styles.securityNote}>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={14}
+                      color={aurora.faint}
+                    />
+                    <Text style={[styles.securityText, { color: aurora.faint }]}>
+                      Antes del envío hay una verificación de seguridad.
+                    </Text>
+                  </View>
+                </View>
+              </AuroraGlass>
+            </Animated.View>
+          ) : (
+            <Animated.View entering={FadeInDown.duration(560)}>
+              <AuroraGlass radius={28} elevated style={styles.card}>
+                <View style={styles.verifyInner}>
+                  <View style={styles.verifyHeader}>
+                    <LinearGradient
+                      colors={aurora.tones.blue.gradient}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={[
+                        styles.verifyIcon,
+                        { boxShadow: `0px 12px 22px -12px ${aurora.tones.blue.tone}` },
+                      ]}
+                    >
+                      <Ionicons
+                        name="shield-checkmark-outline"
+                        size={22}
+                        color={aurora.onTone}
+                      />
+                    </LinearGradient>
+                    <View style={styles.verifyCopy}>
+                      <Text style={[styles.verifyTitle, { color: aurora.text }]}>
+                        Verifica tu correo
+                      </Text>
+                      <Text
+                        style={[
+                          styles.verifySubtitle,
+                          scaledText.cardSubtitle,
+                          { color: aurora.muted },
+                        ]}
+                      >
+                        Captura el código de 6 dígitos que enviamos a{' '}
+                        <Text style={[{ color: aurora.text }, auroraFont('bold')]}>
+                          {normalizedEmail}
+                        </Text>
+                        .
+                      </Text>
+                    </View>
+                  </View>
+
+                  {verificationMessage ? (
+                    <View
+                      style={[
+                        styles.successCard,
+                        { backgroundColor: aurora.tones.emerald.soft },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={15}
+                        color={aurora.tones.emerald.ink}
+                      />
+                      <Text
+                        style={[
+                          styles.successText,
+                          { color: aurora.tones.emerald.ink },
+                        ]}
+                      >
+                        {verificationMessage}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.codeBoxes}>
+                    {[0, 1, 2, 3, 4, 5].map((index) => {
+                      const character = verificationCode[index];
+                      const active = index === verificationCode.length;
+                      return (
+                        <View
+                          key={index}
+                          style={[
+                            styles.codeBox,
+                            {
+                              backgroundColor: aurora.surface,
+                              borderColor: active
+                                ? aurora.tones.blue.tone
+                                : character
+                                  ? aurora.tones.blue.line
+                                  : aurora.borderStrong,
+                              boxShadow: active
+                                ? `0px 0px 0px 4px ${aurora.tones.blue.soft}`
+                                : undefined,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.codeDigit, { color: aurora.text }]}>
+                            {character ?? ''}
+                          </Text>
+                          {active ? (
+                            <View
+                              style={[
+                                styles.caret,
+                                { backgroundColor: aurora.tones.blue.tone },
+                              ]}
+                            />
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                    <TextInput
+                      accessibilityLabel="Código de verificación"
+                      value={verificationCode}
+                      onChangeText={(value) => {
+                        setVerificationCode(value.replace(/\D/g, '').slice(0, 6));
+                        setFormError(null);
+                      }}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      style={styles.codeInputOverlay}
+                    />
+                  </View>
+
+                  <AuthPrimaryButton
+                    title="Crear cuenta"
+                    loadingTitle="Creando cuenta"
+                    onPress={verifyAndCreateAccount}
+                    loading={isVerifyingCode || isCreatingAccount}
+                    disabled={verificationCode.trim().length !== 6}
+                    style={styles.createButton}
+                  />
+
+                  <View pointerEvents={resendBlocked ? 'none' : 'auto'}>
+                    <AuthSecondaryButton
+                      title={
+                        resendCountdown > 0
+                          ? `Reenviar código en ${resendCountdown} s`
+                          : 'Reenviar código'
+                      }
+                      onPress={openCaptcha}
+                      style={[
+                        styles.resendButton,
+                        resendBlocked ? styles.resendButtonDisabled : null,
+                        {
+                          backgroundColor: aurora.tones.blue.soft,
+                          borderColor: aurora.tones.blue.line,
+                        },
+                      ]}
+                    />
+                  </View>
+
+                  <Pressable onPress={handleBackToDetails} style={styles.editButton}>
+                    <Text style={[styles.editText, { color: aurora.muted }]}>
+                      Editar datos de cuenta
+                    </Text>
+                  </Pressable>
+                </View>
+              </AuroraGlass>
+            </Animated.View>
+          )}
+
+          <Pressable onPress={() => router.replace('/login')} style={styles.signInLink}>
+            <Text
+              style={[
+                styles.signInText,
+                scaledText.signInText,
+                { color: aurora.text },
+              ]}
+            >
+              ¿Ya tienes cuenta?{' '}
+              <Text style={[{ color: aurora.tones.blue.ink }, auroraFont('extrabold')]}>
+                Inicia sesión
+              </Text>
+            </Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <TurnstileChallengeModal
         key={captchaSessionKey}
@@ -560,177 +1038,322 @@ export default function RegisterScreen() {
         onClose={handleCaptchaClose}
         onToken={sendVerificationCode}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: theme.colors.background,
-    },
-    header: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: 20,
-      borderBottomLeftRadius: 22,
-      borderBottomRightRadius: 22,
-    },
-    backButton: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(255,255,255,0.16)',
-      marginBottom: spacing.sm,
-    },
-    headerTitle: {
-      fontSize: fontSize['2xl'],
-      fontWeight: '800',
-      color: '#ffffff',
-    },
-    headerSubtitle: {
-      marginTop: spacing.xs,
-      lineHeight: 17,
-      color: 'rgba(255,255,255,0.86)',
-    },
-    scroll: {
-      flex: 1,
-    },
-    content: {
-      padding: spacing.md,
-    },
-    stepPill: {
-      alignSelf: 'flex-start',
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 3,
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.primarySoft,
-      marginBottom: spacing.sm,
-    },
-    stepPillText: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.primary,
-    },
-    card: {
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      padding: spacing.md,
-    },
-    errorCard: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: `${theme.colors.error}35`,
-      backgroundColor: `${theme.colors.error}12`,
-      padding: spacing.md,
-      marginBottom: spacing.md,
-    },
-    errorText: {
-      flex: 1,
-      color: theme.colors.error,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      fontWeight: '600',
-    },
-    primaryAction: {
-      marginTop: spacing.xs,
-    },
-    verificationHeader: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      marginBottom: spacing.lg,
-    },
-    verificationIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.primarySoft,
-    },
-    verificationCopy: {
-      flex: 1,
-    },
-    cardTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '800',
-      color: theme.colors.textPrimary,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textMuted,
-    },
-    successCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      borderRadius: borderRadius.md,
-      backgroundColor: `${theme.colors.success}12`,
-      padding: spacing.md,
-      marginBottom: spacing.md,
-    },
-    successText: {
-      flex: 1,
-      fontSize: fontSize.sm,
-      color: theme.colors.success,
-      fontWeight: '700',
-    },
-    codeInput: {
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
-      backgroundColor: theme.colors.inputBackground,
-      color: theme.colors.textPrimary,
-      fontSize: 24,
-      fontWeight: '800',
-      letterSpacing: 10,
-      textAlign: 'center',
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-      marginBottom: spacing.md,
-    },
-    codeInputPlaceholder: {
-      color: theme.colors.textMuted,
-    },
-    secondaryAction: {
-      alignItems: 'center',
-      marginTop: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    secondaryActionDisabled: {
-      opacity: 0.55,
-    },
-    secondaryActionText: {
-      color: theme.colors.primary,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-    },
-    backToDetailsButton: {
-      alignItems: 'center',
-      paddingVertical: spacing.sm,
-    },
-    backToDetailsText: {
-      color: theme.colors.textMuted,
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-    },
-    signInLink: {
-      alignItems: 'center',
-      paddingVertical: spacing.md,
-    },
-    signInText: {
-      color: brandColors.sky,
-      fontSize: fontSize.sm,
-      fontWeight: '800',
-    },
-  });
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: 20,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  headerLogo: {
+    marginLeft: 'auto',
+  },
+  titleBlock: {
+    marginTop: 18,
+  },
+  title: {
+    ...auroraFont('extrabold'),
+    lineHeight: 33,
+    letterSpacing: -0.75,
+  },
+  subtitle: {
+    ...auroraFont('medium'),
+    marginTop: 8,
+    lineHeight: 22,
+  },
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+  },
+  progressLabel: {
+    ...auroraFont('extrabold'),
+  },
+  progressSegments: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 4,
+  },
+  progressSegment: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+  },
+  errorCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  errorIcon: {
+    marginTop: 1,
+  },
+  errorText: {
+    ...auroraFont('semibold'),
+    flex: 1,
+    lineHeight: 19,
+  },
+  card: {
+    marginTop: 16,
+  },
+  cardInner: {
+    paddingHorizontal: 18,
+    paddingTop: 20,
+    paddingBottom: 20,
+  },
+  verifyInner: {
+    paddingHorizontal: 18,
+    paddingTop: 22,
+    paddingBottom: 18,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  nameField: {
+    flex: 1,
+    minWidth: 0,
+  },
+  spacedField: {
+    marginTop: 14,
+  },
+  confirmField: {
+    marginTop: 12,
+  },
+  fieldLabel: {
+    ...auroraFont('bold'),
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  fieldBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 52,
+    marginTop: 7,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  fieldIcon: {
+    flexShrink: 0,
+  },
+  fieldInput: {
+    ...auroraFont('medium'),
+    flex: 1,
+    minWidth: 0,
+    height: '100%',
+    fontSize: 15,
+    ...Platform.select({
+      android: { includeFontPadding: false, textAlignVertical: 'center' as const },
+    }),
+  },
+  fieldInputWithToggle: {
+    paddingRight: 44,
+  },
+  passwordBox: {
+    paddingRight: 5,
+  },
+  fieldNote: {
+    ...auroraFont('semibold'),
+    marginTop: 6,
+    marginHorizontal: 2,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  reveal: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
+  },
+  phoneBox: {
+    paddingLeft: 6,
+    paddingRight: 14,
+    gap: 10,
+  },
+  phoneInput: {
+    fontVariant: ['tabular-nums'],
+  },
+  countryChip: {
+    height: 40,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countryChipText: {
+    ...auroraFont('extrabold'),
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  strengthBars: {
+    flexDirection: 'row',
+    gap: 4,
+    marginTop: 8,
+  },
+  strengthBar: {
+    flex: 1,
+    height: 5,
+    borderRadius: 3,
+  },
+  strengthLabel: {
+    ...auroraFont('semibold'),
+    marginTop: 6,
+    marginHorizontal: 2,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  matchNote: {
+    ...auroraFont('bold'),
+    marginTop: 6,
+    marginHorizontal: 2,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  primaryAction: {
+    marginTop: 18,
+  },
+  securityNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  securityText: {
+    ...auroraFont('regular'),
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  verifyHeader: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  verifyIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifyCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  verifyTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 19,
+    lineHeight: 24,
+  },
+  verifySubtitle: {
+    ...auroraFont('medium'),
+    marginTop: 4,
+    lineHeight: 20,
+  },
+  successCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 13,
+  },
+  successText: {
+    ...auroraFont('bold'),
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  codeBoxes: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+  },
+  codeBox: {
+    flex: 1,
+    height: 58,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  codeDigit: {
+    ...auroraFont('extrabold'),
+    fontSize: 24,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
+  caret: {
+    width: 2,
+    height: 22,
+    borderRadius: 1,
+  },
+  codeInputOverlay: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    opacity: 0,
+    fontSize: 16,
+  },
+  createButton: {
+    marginTop: 18,
+  },
+  resendButton: {
+    marginTop: 10,
+    height: 46,
+    borderRadius: 15,
+  },
+  resendButtonDisabled: {
+    opacity: 0.55,
+  },
+  editButton: {
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editText: {
+    ...auroraFont('bold'),
+    fontSize: 14,
+  },
+  signInLink: {
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+  },
+  signInText: {
+    ...auroraFont('bold'),
+    textAlign: 'center',
+  },
+});

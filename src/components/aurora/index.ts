@@ -3,17 +3,26 @@ export { AuroraButton, AuroraIconButton } from './AuroraButton';
 export { AuroraCard } from './AuroraCard';
 export { AuroraDateTile } from './AuroraDateTile';
 export { AuroraDetailHeader } from './AuroraDetailHeader';
+export { AuroraDateField, AuroraTextField } from './AuroraField';
 export { AuroraGlass, AuroraGlassLayer } from './AuroraGlass';
 export { AuroraNotice, type AuroraNoticeConfig } from './AuroraNotice';
 export { AuroraPill } from './AuroraPill';
 export { PingDot, PulseHalo } from './AuroraPulse';
 export { AuroraRing } from './AuroraRing';
+export {
+  AuroraCallout,
+  AuroraChip,
+  AuroraDataRows,
+  AuroraSectionCard,
+  type AuroraDataRow,
+} from './AuroraSection';
 export { AuroraSegmented, type AuroraSegmentOption } from './AuroraSegmented';
 export {
   AURORA_SCRIM,
   AURORA_SHEET_HANDOFF_MS,
   AuroraSectionLabel,
   AuroraSheet,
+  AuroraSheetFooter,
   AuroraSheetHeader,
   useSheetHandoff,
 } from './AuroraSheet';

@@ -1,17 +1,28 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, Input } from '../common';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  AuroraButton,
+  AuroraCallout,
+  AuroraChip,
+  AuroraDateField,
+  AuroraSectionCard,
+  AuroraSectionLabel,
+  AuroraSheet,
+  AuroraSheetFooter,
+  AuroraSheetHeader,
+  AuroraTextField,
+  IconBadge,
+} from '../aurora';
 import { CalendarDatePickerModal } from '../calendar';
 import {
   BASE_MEASUREMENT_FIELDS,
@@ -21,7 +32,6 @@ import {
   PERIMETER_SECTIONS,
   type MeasurementNumericFormKey,
 } from '../../constants/measurements';
-import { borderRadius, fontSize, spacing } from '../../constants/colors';
 import type {
   CreateOwnMeasurementPayload,
   MeasurementHistoryItem,
@@ -42,7 +52,7 @@ import {
   convertMeasurementUnitValue,
   getMeasurementDisplayUnit,
 } from '../../utils/measurementUnits';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { auroraFont, useAurora } from '../../theme/aurora';
 import { useMeasurementPreferenceStore } from '../../store/measurementPreferenceStore';
 
 type MeasurementFormState = Record<MeasurementNumericFormKey, string> & {
@@ -56,6 +66,8 @@ interface MeasurementFormModalProps {
   visible: boolean;
   isSubmitting: boolean;
   initialMeasurement?: MeasurementHistoryItem | null;
+  /** The last saved record, whose values each field shows as a hint while adding a new one. */
+  referenceMeasurement?: MeasurementHistoryItem | null;
   defaultHeightCm?: string | null;
   submissionError?: string | null;
   onClearSubmissionError?: () => void;
@@ -168,18 +180,33 @@ const FIELD_CONFIG_BY_KEY = Object.fromEntries(
   }
 >;
 
+type FormSectionKey = 'base' | 'composition' | 'perimeters' | 'notes';
+
+const FORM_SECTIONS: { key: FormSectionKey; label: string }[] = [
+  { key: 'base', label: 'Datos base' },
+  { key: 'composition', label: 'Composición' },
+  { key: 'perimeters', label: 'Perímetros' },
+  { key: 'notes', label: 'Notas' },
+];
+
+type FormField = { key: MeasurementNumericFormKey; label: string; placeholder?: string; unit?: string };
+
 export const MeasurementFormModal: React.FC<MeasurementFormModalProps> = ({
   visible,
   isSubmitting,
   initialMeasurement,
+  referenceMeasurement = null,
   defaultHeightCm,
   submissionError = null,
   onClearSubmissionError,
   onClose,
   onSubmit,
 }) => {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const sectionOffsets = useRef<Partial<Record<FormSectionKey, number>>>({});
+  const [activeSection, setActiveSection] = useState<FormSectionKey>('base');
   const measurementPreference = useMeasurementPreferenceStore((state) => state.preference);
   const initializeMeasurementPreference = useMeasurementPreferenceStore((state) => state.initialize);
   const [formState, setFormState] = useState<MeasurementFormState>(
@@ -200,6 +227,8 @@ export const MeasurementFormModal: React.FC<MeasurementFormModalProps> = ({
       setErrors({});
       setIsDatePickerVisible(false);
       setShowBilateralPerimeters(false);
+      setActiveSection('base');
+      sectionOffsets.current = {};
       return;
     }
 
@@ -310,11 +339,6 @@ export const MeasurementFormModal: React.FC<MeasurementFormModalProps> = ({
     setIsDatePickerVisible(false);
   };
 
-  const getFieldLabel = (field: { label: string; unit?: string }) => {
-    const displayUnit = getMeasurementDisplayUnit(field.unit, measurementPreference);
-    return `${field.label}${displayUnit ? ` (${displayUnit})` : ''}`;
-  };
-
   const getFieldPlaceholder = (field: { placeholder?: string; unit?: string }) => {
     if (!field.placeholder) {
       return undefined;
@@ -357,200 +381,229 @@ export const MeasurementFormModal: React.FC<MeasurementFormModalProps> = ({
       year: 'numeric',
     }) || formState.date;
 
+  const getFieldHint = (field: FormField) => {
+    if (isEditing || !referenceMeasurement) {
+      return null;
+    }
+    const value = formatFieldValueForForm(referenceMeasurement[field.key], field.key, measurementPreference);
+    if (!value) {
+      return null;
+    }
+    const unit = getMeasurementDisplayUnit(field.unit, measurementPreference);
+    return `Última: ${value}${unit ? ` ${unit}` : ''}`;
+  };
+
+  const filledCount = MEASUREMENT_NUMERIC_FORM_KEYS.filter(
+    (fieldKey) => formState[fieldKey].trim().length > 0,
+  ).length;
+
+  const renderField = (field: FormField) => (
+    <AuroraTextField
+      key={field.key}
+      label={field.label}
+      unit={getMeasurementDisplayUnit(field.unit, measurementPreference)}
+      value={formState[field.key]}
+      onChangeText={(value) => handleChangeField(field.key, value)}
+      placeholder={getFieldPlaceholder(field)}
+      keyboardType="decimal-pad"
+      hint={getFieldHint(field)}
+      error={errors[field.key]}
+      style={styles.gridItem}
+    />
+  );
+
+  const rememberSection = (key: FormSectionKey) => (event: { nativeEvent: { layout: { y: number } } }) => {
+    sectionOffsets.current[key] = event.nativeEvent.layout.y;
+  };
+
+  const jumpToSection = (key: FormSectionKey) => {
+    const offset = sectionOffsets.current[key];
+    if (offset === undefined) {
+      return;
+    }
+    setActiveSection(key);
+    scrollRef.current?.scrollTo({ y: Math.max(offset - 12, 0), animated: true });
+  };
+
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = event.nativeEvent.contentOffset.y + 40;
+    let current: FormSectionKey = 'base';
+    FORM_SECTIONS.forEach(({ key }) => {
+      const offset = sectionOffsets.current[key];
+      if (offset !== undefined && y >= offset) {
+        current = key;
+      }
+    });
+    if (current !== activeSection) {
+      setActiveSection(current);
+    }
+  };
+
+  const violet = aurora.tones.violet;
+
   return (
     <>
-      <Modal
+      <AuroraSheet
         visible={visible}
-        transparent
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={onClose}
+        onClose={onClose}
+        topInset={insets.top + 12}
+        backgroundColor={aurora.ground}
+        accessibilityLabel={isEditing ? 'Editar medición' : 'Registrar medidas'}
       >
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>
-                {isEditing ? 'Editar medición' : 'Registrar medidas'}
-              </Text>
-              <Text style={styles.subtitle}>
-                {isEditing
-                  ? 'Actualiza bioimpedancia y perímetros corporales.'
-                  : 'Bioimpedancia y perímetros corporales.'}
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-              <Ionicons name="close-outline" size={24} color={theme.colors.icon} />
-            </TouchableOpacity>
-          </View>
-
+        <View style={[styles.top, { borderBottomColor: aurora.border }]}>
+          <AuroraSheetHeader
+            title={isEditing ? 'Editar medición' : 'Registrar medidas'}
+            subtitle={
+              isEditing
+                ? 'Actualiza bioimpedancia y perímetros corporales.'
+                : 'Bioimpedancia y perímetros corporales.'
+            }
+            onClose={onClose}
+            leading={<IconBadge icon="body-outline" tone="violet" variant="solid" size={44} />}
+          />
           <ScrollView
-            style={styles.content}
-            contentContainerStyle={styles.contentContainer}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            accessibilityLabel="Secciones del formulario"
           >
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Datos base</Text>
-              <Text style={styles.sectionDescription}>
-                La fecha es obligatoria. Los demás campos son opcionales.
-              </Text>
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Fecha</Text>
-                <TouchableOpacity
-                  style={[
-                    styles.dateField,
-                    errors.date ? styles.dateFieldError : null,
-                  ]}
-                  activeOpacity={0.82}
-                  onPress={() => setIsDatePickerVisible(true)}
+            {FORM_SECTIONS.map((section) => {
+              const active = section.key === activeSection;
+              return (
+                <Pressable
+                  key={section.key}
                   accessibilityRole="button"
-                  accessibilityLabel="Seleccionar fecha de medición"
-                >
-                  <View style={styles.dateFieldCopy}>
-                    <Text style={styles.dateFieldValue}>{selectedDateLabel}</Text>
-                    <Text style={styles.dateFieldHint}>Toca para cambiar la fecha</Text>
-                  </View>
-                  <Ionicons
-                    name="calendar-outline"
-                    size={20}
-                    color={theme.colors.primary}
-                  />
-                </TouchableOpacity>
-                {errors.date ? <Text style={styles.fieldError}>{errors.date}</Text> : null}
-              </View>
-              {BASE_MEASUREMENT_FIELDS.map((field) => (
-                <Input
-                  key={field.key}
-                  label={getFieldLabel(field)}
-                  value={formState[field.key]}
-                  onChangeText={(value) => handleChangeField(field.key, value)}
-                  placeholder={getFieldPlaceholder(field)}
-                  keyboardType="numeric"
-                  error={errors[field.key]}
-                />
-              ))}
-            </View>
-
-            {BIOIMPEDANCE_SECTIONS.map((section) => (
-              <View key={section.title} style={styles.section}>
-                <Text style={styles.sectionTitle}>{section.title}</Text>
-                <Text style={styles.sectionDescription}>{section.description}</Text>
-                {section.fields.map((field) => (
-                  <Input
-                    key={field.key}
-                    label={getFieldLabel(field)}
-                    value={formState[field.key]}
-                    onChangeText={(value) => handleChangeField(field.key, value)}
-                    placeholder={getFieldPlaceholder(field)}
-                    keyboardType="numeric"
-                    error={errors[field.key]}
-                  />
-                ))}
-              </View>
-            ))}
-
-            <View style={styles.calloutSection}>
-              <View style={styles.calloutCard}>
-                <View style={styles.calloutIcon}>
-                  <Ionicons name="swap-horizontal-outline" size={18} color={theme.colors.primary} />
-                </View>
-                <View style={styles.calloutContent}>
-                  <Text style={styles.calloutTitle}>Perímetros ISAK laterales</Text>
-                  <Text style={styles.calloutDescription}>
-                    El lado derecho es el flujo operativo por defecto. Activa la medición bilateral para capturar el lado izquierdo.
-                  </Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                style={[
-                  styles.toggleButton,
-                  showBilateralPerimeters && styles.toggleButtonActive,
-                ]}
-                onPress={() =>
-                  setShowBilateralPerimeters((currentState) => !currentState)
-                }
-              >
-                <Ionicons
-                  name={
-                    showBilateralPerimeters
-                      ? 'eye-off-outline'
-                      : 'git-compare-outline'
-                  }
-                  size={16}
-                  color={
-                    showBilateralPerimeters
-                      ? theme.colors.primary
-                      : theme.colors.textSecondary
-                  }
-                />
-                <Text
+                  accessibilityState={{ selected: active }}
+                  onPress={() => jumpToSection(section.key)}
                   style={[
-                    styles.toggleButtonText,
-                    showBilateralPerimeters && styles.toggleButtonTextActive,
+                    styles.chip,
+                    active
+                      ? { backgroundColor: violet.soft, borderColor: violet.line }
+                      : { backgroundColor: aurora.surface2, borderColor: aurora.border },
                   ]}
                 >
-                  {showBilateralPerimeters
-                    ? 'Ocultar lado izq.'
-                    : 'Medición bilateral'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+                  <Text
+                    style={[
+                      styles.chipText,
+                      auroraFont(active ? 'extrabold' : 'bold'),
+                      { color: active ? violet.ink : aurora.muted },
+                    ]}
+                  >
+                    {section.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
+        <ScrollView
+          ref={scrollRef}
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          onScroll={handleScroll}
+          scrollEventThrottle={48}
+        >
+          <AuroraSectionCard
+            onLayout={rememberSection('base')}
+            title="Datos base"
+            description="La fecha es obligatoria. Los demás campos son opcionales."
+            accessory={
+              <AuroraChip
+                label={[
+                  getMeasurementDisplayUnit('kg', measurementPreference),
+                  getMeasurementDisplayUnit('cm', measurementPreference),
+                ].join(' · ')}
+              />
+            }
+          >
+            <AuroraDateField
+              label="Fecha"
+              value={selectedDateLabel}
+              caption="Toca para cambiar la fecha"
+              onPress={() => setIsDatePickerVisible(true)}
+              error={errors.date}
+              accessibilityLabel={`Seleccionar fecha de medición: ${selectedDateLabel}`}
+              style={styles.dateField}
+            />
+            <View style={styles.grid}>{BASE_MEASUREMENT_FIELDS.map(renderField)}</View>
+          </AuroraSectionCard>
+
+          <View onLayout={rememberSection('composition')} style={styles.sectionGroup}>
+            {BIOIMPEDANCE_SECTIONS.map((section) => (
+              <AuroraSectionCard key={section.title} title={section.title} description={section.description}>
+                <View style={styles.grid}>{section.fields.map(renderField)}</View>
+              </AuroraSectionCard>
+            ))}
+          </View>
+
+          <AuroraSectionCard
+            onLayout={rememberSection('perimeters')}
+            title="Perímetros"
+            description="Mide con cinta flexible, sin apretar, por la mañana."
+          >
+            <AuroraCallout
+              tone="violet"
+              icon="swap-horizontal-outline"
+              title="Perímetros ISAK laterales"
+              text={
+                showBilateralPerimeters
+                  ? 'Capturas el lado derecho y el izquierdo.'
+                  : 'Por defecto se mide el lado derecho.'
+              }
+              accessory={
+                <Switch
+                  accessibilityLabel="Medición bilateral"
+                  value={showBilateralPerimeters}
+                  onValueChange={setShowBilateralPerimeters}
+                  trackColor={{ false: aurora.surface3, true: violet.tone }}
+                  ios_backgroundColor={aurora.surface3}
+                  thumbColor="#ffffff"
+                />
+              }
+              style={styles.callout}
+            />
             {visiblePerimeterSections.map((section) => (
-              <View key={section.title} style={styles.section}>
-                <Text style={styles.sectionTitle}>{section.title}</Text>
-                <Text style={styles.sectionDescription}>{section.description}</Text>
-                {section.fields.map((field) => (
-                  <Input
-                    key={field.key}
-                    label={getFieldLabel(field)}
-                    value={formState[field.key]}
-                    onChangeText={(value) => handleChangeField(field.key, value)}
-                    placeholder={getFieldPlaceholder(field)}
-                    keyboardType="numeric"
-                    error={errors[field.key]}
-                  />
-                ))}
+              <View key={section.title} style={styles.perimeterGroup}>
+                <AuroraSectionLabel>{section.title}</AuroraSectionLabel>
+                <View style={styles.grid}>{section.fields.map(renderField)}</View>
               </View>
             ))}
+          </AuroraSectionCard>
 
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Notas</Text>
-              <Text style={styles.sectionDescription}>
-                Observaciones opcionales sobre la medición.
-              </Text>
-              <TextInput
-                style={styles.notesInput}
-                multiline
-                numberOfLines={4}
-                value={formState.notes}
-                onChangeText={(value) => handleChangeField('notes', value)}
-                placeholder="Ej. medición en ayuno, misma báscula, después del entrenamiento..."
-                placeholderTextColor={theme.colors.textMuted}
-                textAlignVertical="top"
-              />
-            </View>
-          </ScrollView>
-
-          <View style={styles.footer}>
-            {submissionError ? (
-              <Text style={styles.submissionError}>{submissionError}</Text>
-            ) : null}
-            {errors.form ? <Text style={styles.formWarning}>{errors.form}</Text> : null}
-            <Button title="Cancelar" variant="secondary" onPress={onClose} />
-            <Button
-              title={isEditing ? 'Guardar cambios' : 'Guardar medición'}
-              onPress={() => void handleSubmit()}
-              isLoading={isSubmitting}
+          <AuroraSectionCard
+            onLayout={rememberSection('notes')}
+            title="Notas"
+            description="Contexto que ayude a leer el registro."
+          >
+            <AuroraTextField
+              multiline
+              accessibilityLabel="Notas"
+              value={formState.notes}
+              onChangeText={(value) => handleChangeField('notes', value)}
+              placeholder="Ej. medición en ayuno, misma báscula, después del entrenamiento…"
+              style={styles.notes}
             />
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-      </Modal>
+          </AuroraSectionCard>
+        </ScrollView>
+
+        <AuroraSheetFooter variant="glass" error={submissionError ?? errors.form}>
+          <AuroraButton label="Cancelar" variant="outline" tone="neutral" height={54} onPress={onClose} style={styles.cancel} />
+          <AuroraButton
+            label={isEditing ? 'Guardar cambios' : 'Guardar medición'}
+            icon="checkmark"
+            tone="violet"
+            height={54}
+            count={filledCount}
+            loading={isSubmitting}
+            onPress={() => void handleSubmit()}
+            style={styles.save}
+          />
+        </AuroraSheetFooter>
+      </AuroraSheet>
       <CalendarDatePickerModal
         visible={visible && isDatePickerVisible}
         title="Seleccionar fecha"
@@ -563,224 +616,64 @@ export const MeasurementFormModal: React.FC<MeasurementFormModalProps> = ({
   );
 };
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      backgroundColor: theme.colors.overlay,
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: spacing.md,
-    },
-    container: {
-      width: '100%',
-      height: '88%',
-      maxWidth: 440,
-      maxHeight: 760,
-      minHeight: 520,
-      backgroundColor: theme.colors.background,
-      borderRadius: borderRadius.xl,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.md,
-      backgroundColor: theme.colors.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.colors.border,
-    },
-    headerText: {
-      flex: 1,
-      paddingRight: spacing.md,
-    },
-    title: {
-      fontSize: fontSize.xl,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    subtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    closeButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    content: {
-      flex: 1,
-    },
-    contentContainer: {
-      padding: spacing.lg,
-      paddingBottom: spacing.xxl,
-    },
-    section: {
-      marginBottom: spacing.lg,
-      padding: spacing.md,
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    calloutSection: {
-      marginBottom: spacing.lg,
-      gap: spacing.sm,
-    },
-    calloutCard: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      padding: spacing.md,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.surface,
-    },
-    calloutIcon: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    calloutContent: {
-      flex: 1,
-    },
-    calloutTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    calloutDescription: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
-    },
-    toggleButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    toggleButtonActive: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    toggleButtonText: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textSecondary,
-    },
-    toggleButtonTextActive: {
-      color: theme.colors.primary,
-    },
-    sectionTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    sectionDescription: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.md,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    fieldGroup: {
-      marginBottom: spacing.md,
-    },
-    fieldLabel: {
-      marginBottom: spacing.xs,
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    dateField: {
-      minHeight: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      borderWidth: 1,
-      borderColor: theme.colors.inputBorder,
-      borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.inputBackground,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    dateFieldError: {
-      borderColor: theme.colors.error,
-    },
-    dateFieldCopy: {
-      flex: 1,
-      minWidth: 0,
-    },
-    dateFieldValue: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-      textTransform: 'capitalize',
-    },
-    dateFieldHint: {
-      marginTop: 2,
-      fontSize: fontSize.xs,
-      color: theme.colors.textMuted,
-    },
-    fieldError: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.error,
-    },
-    notesInput: {
-      minHeight: 96,
-      borderWidth: 1,
-      borderColor: theme.colors.inputBorder,
-      borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.inputBackground,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      fontSize: fontSize.base,
-      color: theme.colors.textPrimary,
-    },
-    footer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.md,
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.lg,
-      backgroundColor: theme.colors.surface,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
-    },
-    formWarning: {
-      width: '100%',
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.warning,
-    },
-    submissionError: {
-      width: '100%',
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.error,
-    },
-  });
+const styles = StyleSheet.create({
+  top: {
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+  },
+  chips: {
+    gap: 6,
+    paddingTop: 14,
+    paddingHorizontal: 18,
+  },
+  chip: {
+    height: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  chipText: {
+    fontSize: 12.5,
+  },
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    gap: 14,
+    padding: 16,
+    paddingBottom: 28,
+  },
+  sectionGroup: {
+    gap: 14,
+  },
+  dateField: {
+    marginTop: 14,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 10,
+    rowGap: 12,
+    marginTop: 12,
+  },
+  gridItem: {
+    flexBasis: '45%',
+    flexGrow: 1,
+  },
+  callout: {
+    marginTop: 14,
+  },
+  perimeterGroup: {
+    marginTop: 16,
+  },
+  notes: {
+    marginTop: 10,
+  },
+  cancel: {
+    flex: 1,
+  },
+  save: {
+    flex: 1.5,
+  },
+});

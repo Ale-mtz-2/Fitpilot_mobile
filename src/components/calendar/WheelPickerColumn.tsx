@@ -9,8 +9,8 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { brandColors, fontSize, spacing } from '../../constants/colors';
 import type { AppTheme } from '../../theme';
+import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 
 export const WHEEL_ITEM_HEIGHT = 44;
 export const WHEEL_VISIBLE_ROWS = 5;
@@ -49,15 +49,12 @@ const getItemTextStyle = (
   theme: AppTheme,
 ): TextStyle => {
   const isSelected = index === selectedIndex;
+  const tokens = getAuroraTokens(theme.isDark);
 
   return {
-    fontSize: isSelected ? fontSize.base : fontSize.sm,
-    fontWeight: isSelected ? '800' : '600',
-    color: isSelected
-      ? theme.isDark
-        ? '#ffffff'
-        : brandColors.navy
-      : theme.colors.textMuted,
+    ...auroraFont(isSelected ? 'extrabold' : 'bold'),
+    fontSize: isSelected ? 16 : 14,
+    color: isSelected ? tokens.tones.violet.ink : tokens.muted,
     opacity: getItemOpacity(index, selectedIndex),
     textAlign: 'center',
     textTransform: 'capitalize',
@@ -152,6 +149,6 @@ const styles = StyleSheet.create({
     height: WHEEL_ITEM_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
+    paddingHorizontal: 4,
   },
 });

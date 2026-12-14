@@ -1,21 +1,19 @@
 import React from 'react';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { borderRadius, fontSize, spacing } from '../../constants/colors';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AURORA_SCRIM, AuroraButton, IconBadge } from '../aurora';
+import { auroraFont, useAurora, type AuroraTone } from '../../theme/aurora';
 
 export interface MeasurementCreateActionOption<T extends string = string> {
   key: T;
   title: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
+  /** Colour of the option's badge; violet by default. */
+  tone?: AuroraTone;
+  /** A line under the description, such as the last record of that kind. */
+  detail?: string | null;
 }
 
 interface MeasurementCreateMenuModalProps<T extends string = string> {
@@ -27,6 +25,7 @@ interface MeasurementCreateMenuModalProps<T extends string = string> {
   onSelect: (key: T) => void;
 }
 
+/** The kinds of record the user can add, on a card that floats above the bottom of the screen. */
 export function MeasurementCreateMenuModal<T extends string = string>({
   visible,
   title = 'Registrar nueva medida',
@@ -35,140 +34,161 @@ export function MeasurementCreateMenuModal<T extends string = string>({
   onClose,
   onSelect,
 }: MeasurementCreateMenuModalProps<T>) {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
+  const insets = useSafeAreaInsets();
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={(event) => event.stopPropagation()}>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <View style={[styles.root, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar"
+          onPress={onClose}
+          style={[StyleSheet.absoluteFill, { backgroundColor: AURORA_SCRIM }]}
+        />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.card,
+            { backgroundColor: aurora.surface, borderColor: aurora.border, boxShadow: aurora.shadowLg },
+          ]}
+        >
           <View style={styles.header}>
-            <Text style={styles.title}>{title}</Text>
-            <Text style={styles.subtitle}>{subtitle}</Text>
+            <View
+              pointerEvents="none"
+              style={[styles.glow, { backgroundColor: aurora.tones.violet.soft }]}
+            />
+            <Text accessibilityRole="header" style={[styles.title, { color: aurora.text }]}>
+              {title}
+            </Text>
+            <Text style={[styles.subtitle, { color: aurora.muted }]}>{subtitle}</Text>
           </View>
 
-          <View style={styles.optionsList}>
-            {options.map((option) => (
-              <TouchableOpacity
-                key={option.key}
-                style={styles.optionCard}
-                activeOpacity={0.88}
-                onPress={() => onSelect(option.key)}
-              >
-                <View style={styles.optionIcon}>
-                  <Ionicons name={option.icon} size={20} color={theme.colors.primary} />
-                </View>
-                <View style={styles.optionCopy}>
-                  <Text style={styles.optionTitle}>{option.title}</Text>
-                  <Text style={styles.optionDescription}>{option.description}</Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward-outline"
-                  size={18}
-                  color={theme.colors.iconMuted}
-                />
-              </TouchableOpacity>
-            ))}
+          <View style={styles.options}>
+            {options.map((option) => {
+              const tone = option.tone ?? 'violet';
+              return (
+                <Pressable
+                  key={option.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={[option.title, option.description, option.detail].filter(Boolean).join('. ')}
+                  onPress={() => onSelect(option.key)}
+                  style={({ pressed }) => [
+                    styles.option,
+                    {
+                      backgroundColor: aurora.surface2,
+                      borderColor: pressed ? aurora.tones[tone].line : aurora.border,
+                      transform: [{ scale: pressed ? 0.98 : 1 }],
+                    },
+                  ]}
+                >
+                  <IconBadge icon={option.icon} tone={tone} variant="solid" size={52} />
+                  <View style={styles.optionCopy}>
+                    <Text style={[styles.optionTitle, { color: aurora.text }]}>{option.title}</Text>
+                    <Text style={[styles.optionDescription, { color: aurora.muted }]}>
+                      {option.description}
+                    </Text>
+                    {option.detail ? (
+                      <Text style={[styles.optionDetail, { color: aurora.tones[tone].ink }]}>
+                        {option.detail}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={aurora.faint} />
+                </Pressable>
+              );
+            })}
           </View>
 
-          <TouchableOpacity
-            style={styles.cancelButton}
-            activeOpacity={0.88}
+          <AuroraButton
+            label="Cancelar"
+            variant="outline"
+            tone="neutral"
+            height={52}
             onPress={onClose}
-          >
-            <Text style={styles.cancelButtonText}>Cancelar</Text>
-          </TouchableOpacity>
-        </Pressable>
-      </Pressable>
+            style={styles.cancel}
+          />
+        </View>
+      </View>
     </Modal>
   );
 }
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      justifyContent: 'flex-end',
-      backgroundColor: theme.colors.overlay,
-      padding: spacing.md,
-    },
-    sheet: {
-      borderRadius: borderRadius.xl,
-      backgroundColor: theme.colors.background,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      overflow: 'hidden',
-    },
-    header: {
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.md,
-    },
-    title: {
-      fontSize: fontSize.xl,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    subtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    optionsList: {
-      paddingHorizontal: spacing.md,
-      paddingBottom: spacing.md,
-      gap: spacing.sm,
-    },
-    optionCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      padding: spacing.md,
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    optionIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.primarySoft,
-      borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
-    },
-    optionCopy: {
-      flex: 1,
-    },
-    optionTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    optionDescription: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    cancelButton: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: 52,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    cancelButtonText: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textSecondary,
-    },
-  });
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+  },
+  card: {
+    overflow: 'hidden',
+    borderRadius: 30,
+    borderWidth: 1,
+  },
+  header: {
+    paddingTop: 22,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  glow: {
+    position: 'absolute',
+    right: -40,
+    top: -60,
+    width: 200,
+    height: 160,
+    borderRadius: 100,
+    opacity: 0.9,
+  },
+  title: {
+    ...auroraFont('extrabold'),
+    fontSize: 21,
+    lineHeight: 26,
+    letterSpacing: -0.2,
+  },
+  subtitle: {
+    ...auroraFont('medium'),
+    marginTop: 4,
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  options: {
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 14,
+    paddingLeft: 12,
+    paddingRight: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  optionCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  optionTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 16,
+    lineHeight: 21,
+  },
+  optionDescription: {
+    ...auroraFont('medium'),
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  optionDetail: {
+    ...auroraFont('bold'),
+    marginTop: 6,
+    fontSize: 11.5,
+    lineHeight: 15,
+  },
+  cancel: {
+    margin: 12,
+    marginTop: 12,
+    marginBottom: 14,
+  },
+});

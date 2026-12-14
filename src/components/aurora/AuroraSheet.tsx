@@ -172,6 +172,39 @@ export const AuroraSheetHeader = ({ title, subtitle, onClose, leading }: AuroraS
   );
 };
 
+type AuroraSheetFooterProps = {
+  children: React.ReactNode;
+  /** A problem with what the sheet is about to save, shown above the buttons. */
+  error?: string | null;
+  /** `glass` floats over the content as it scrolls under; `plain` sits on the sheet's ground. */
+  variant?: 'glass' | 'plain';
+};
+
+/** The bottom bar of a sheet: its buttons side by side, with an error above them when there is one. */
+export const AuroraSheetFooter = ({ children, error, variant = 'plain' }: AuroraSheetFooterProps) => {
+  const aurora = useAurora();
+  const rose = aurora.tones.rose;
+
+  return (
+    <View
+      style={[
+        styles.footer,
+        { borderTopColor: aurora.border, backgroundColor: variant === 'glass' ? aurora.glass : aurora.ground },
+      ]}
+    >
+      {error ? (
+        <Text
+          accessibilityRole="alert"
+          style={[styles.footerError, auroraFont('bold'), { color: rose.ink, backgroundColor: rose.soft, borderColor: rose.line }]}
+        >
+          {error}
+        </Text>
+      ) : null}
+      <View style={styles.footerActions}>{children}</View>
+    </View>
+  );
+};
+
 /** The small uppercase heading that names a group inside a sheet or a card. */
 export const AuroraSectionLabel = ({ children, style }: { children: string; style?: StyleProp<ViewStyle> }) => {
   const aurora = useAurora();
@@ -184,6 +217,26 @@ export const AuroraSectionLabel = ({ children, style }: { children: string; styl
 };
 
 const styles = StyleSheet.create({
+  footer: {
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    borderTopWidth: 1,
+  },
+  footerError: {
+    marginBottom: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 13,
+    borderWidth: 1,
+    overflow: 'hidden',
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   root: {
     flex: 1,
     justifyContent: 'flex-end',

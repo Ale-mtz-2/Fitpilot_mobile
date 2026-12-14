@@ -1,25 +1,33 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
-import { Card, LoadingSpinner } from '../common';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Defs, Line, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
+import {
+  AuroraBackdrop,
+  AuroraCard,
+  AuroraChip,
+  AuroraDetailHeader,
+  AuroraSectionCard,
+  IconBadge,
+} from '../aurora';
+import { toSvgId } from '../aurora/AuroraBackdrop';
+import { LoadingSpinner } from '../common';
 import {
   getMeasurementProgressMetricConfig,
 } from '../../constants/measurements';
-import { borderRadius, fontSize, spacing } from '../../constants/colors';
 import { listMyMeasurements } from '../../services/measurements';
 import { useMeasurementPreferenceStore } from '../../store/measurementPreferenceStore';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { auroraFont, auroraType, useAurora } from '../../theme/aurora';
 import type { ApiError, MeasurementHistoryItem } from '../../types';
 import {
   formatMeasurementDate,
@@ -43,9 +51,9 @@ const CHART_HEIGHT = 220;
 const CHART_PADDING_X = 24;
 const CHART_PADDING_Y = 20;
 const RANGE_OPTIONS: { key: RangePreset; label: string }[] = [
-  { key: '7d', label: '7 días' },
-  { key: '30d', label: '30 días' },
-  { key: '90d', label: '90 días' },
+  { key: '7d', label: '1 semana' },
+  { key: '30d', label: '1 mes' },
+  { key: '90d', label: '3 meses' },
   { key: 'all', label: 'Todo' },
 ];
 
@@ -104,9 +112,13 @@ interface MeasurementProgressScreenProps {
 export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps> = ({
   metricKey,
 }) => {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
-  const { width } = useWindowDimensions();
+  const aurora = useAurora();
+  const violet = aurora.tones.violet;
+  const insets = useSafeAreaInsets();
+  const rawGradientId = useId();
+  const fillGradientId = toSvgId(rawGradientId);
+  const lineGradientId = toSvgId(`${rawGradientId}-line`);
+  const { width, height } = useWindowDimensions();
   const measurementPreference = useMeasurementPreferenceStore((state) => state.preference);
   const initializeMeasurementPreference = useMeasurementPreferenceStore((state) => state.initialize);
   const [range, setRange] = useState<RangePreset>('30d');
@@ -193,7 +205,7 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
     [visibleRecords],
   );
 
-  const chartWidth = Math.max(Math.min(width - spacing.lg * 2, 520), 260);
+  const chartWidth = Math.max(Math.min(width - 18 * 2, 520), 260);
   const chartPoints = useMemo(() => {
     if (visibleRecords.length === 0) {
       return [];
@@ -242,20 +254,21 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
     return <LoadingSpinner fullScreen text="Cargando progreso..." />;
   }
 
+  const backdropHeight = Math.max(600, height * 0.8) + insets.top;
+
   if (!metricConfig) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={20} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Medidas</Text>
-          <View style={styles.headerSpacer} />
-        </View>
+      <SafeAreaView style={[styles.container, { backgroundColor: aurora.ground }]} edges={['top']}>
+        <AuroraBackdrop width={width} height={backdropHeight} palette="body" />
+        <AuroraDetailHeader
+          title="Medidas"
+          tone="violet"
+          onBack={() => router.back()}
+        />
         <View style={styles.centerState}>
-          <Ionicons name="analytics-outline" size={40} color={theme.colors.iconMuted} />
-          <Text style={styles.centerTitle}>Medida no disponible</Text>
-          <Text style={styles.centerText}>
+          <IconBadge icon="analytics-outline" tone="violet" size={48} />
+          <Text style={[auroraType.title, { color: aurora.text }]}>Medida no disponible</Text>
+          <Text style={[auroraType.body, styles.centerText, { color: aurora.muted }]}>
             Esta gráfica no está configurada todavía.
           </Text>
         </View>
@@ -264,17 +277,16 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={20} color={theme.colors.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerContent}>
-          <Text style={styles.headerTitle}>{metricConfig.progressTitle}</Text>
-          <Text style={styles.headerSubtitle}>{metricConfig.progressSubtitle}</Text>
-        </View>
-        <View style={styles.headerSpacer} />
-      </View>
+    <SafeAreaView style={[styles.container, { backgroundColor: aurora.ground }]} edges={['top']}>
+      <AuroraBackdrop width={width} height={backdropHeight} palette="body" />
+      <AuroraDetailHeader
+        eyebrow={`Medidas · ${metricConfig.label}`}
+        title={metricConfig.progressTitle}
+        subtitle={metricConfig.progressSubtitle}
+        tone="violet"
+        titleSize={25}
+        onBack={() => router.back()}
+      />
 
       <ScrollView
         style={styles.scrollView}
@@ -286,83 +298,171 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
               setIsRefreshing(true);
               void loadMeasurements();
             }}
-            tintColor={theme.colors.primary}
+            tintColor={violet.tone}
           />
         }
       >
-        <View style={styles.rangeRow}>
-          {RANGE_OPTIONS.map((option) => (
-            <TouchableOpacity
-              key={option.key}
-              style={[
-                styles.rangeChip,
-                range === option.key ? styles.rangeChipActive : null,
-              ]}
-              activeOpacity={0.85}
-              onPress={() => setRange(option.key)}
-            >
-              <Text
-                style={[
-                  styles.rangeChipText,
-                  range === option.key ? styles.rangeChipTextActive : null,
-                ]}
-              >
-                {option.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.rangeSection}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.rangeChipsRow}
+            accessible
+            accessibilityLabel="Rango"
+          >
+            {RANGE_OPTIONS.map((option) => {
+              const isActive = range === option.key;
+
+              return (
+                <Pressable
+                  key={option.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isActive }}
+                  onPress={() => setRange(option.key)}
+                  style={({ pressed }) => [
+                    styles.rangeChip,
+                    {
+                      backgroundColor: isActive ? violet.tone : aurora.surface,
+                      borderColor: isActive ? violet.tone : aurora.borderStrong,
+                    },
+                    pressed ? styles.pressed : null,
+                  ]}
+                >
+                  {isActive ? (
+                    <LinearGradient
+                      colors={violet.gradient}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  ) : null}
+                  <Text
+                    style={[
+                      auroraFont(isActive ? 'extrabold' : 'bold'),
+                      styles.rangeChipText,
+                      { color: isActive ? aurora.onTone : aurora.text },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
 
         {error ? (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>No fue posible cargar el progreso</Text>
-            <Text style={styles.sectionDescription}>{error}</Text>
-          </Card>
+          <AuroraCard elevated style={styles.sectionCard}>
+            <Text style={[auroraType.headline, { color: aurora.text }]}>
+              No fue posible cargar el progreso
+            </Text>
+            <Text style={[auroraType.body, styles.sectionDescription, { color: aurora.muted }]}>
+              {error}
+            </Text>
+          </AuroraCard>
         ) : null}
 
         {!error && visibleRecords.length === 0 ? (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>Sin datos para este rango</Text>
-            <Text style={styles.sectionDescription}>
+          <AuroraCard elevated style={styles.sectionCard}>
+            <Text style={[auroraType.headline, { color: aurora.text }]}>
+              Sin datos para este rango
+            </Text>
+            <Text style={[auroraType.body, styles.sectionDescription, { color: aurora.muted }]}>
               Cambia el filtro o registra nuevas mediciones para ver la tendencia.
             </Text>
-          </Card>
+          </AuroraCard>
         ) : null}
 
         {!error && visibleRecords.length > 0 ? (
           <>
-            <Card style={styles.sectionCard}>
-              <View style={styles.kpiRow}>
-                <View style={styles.kpiBlock}>
-                  <Text style={styles.kpiLabel}>Último valor</Text>
-                  <Text style={styles.kpiValue}>
-                    {latestRecord ? formatMeasurementNumber(latestRecord.value, metricConfig.decimals ?? 1) : '--'}
-                    {displayUnit ? <Text style={styles.kpiUnit}> {displayUnit}</Text> : null}
+            <View style={styles.kpiRow}>
+              <AuroraCard elevated style={styles.kpiBlock}>
+                <Text style={[auroraType.label, { color: aurora.faint }]}>Actual</Text>
+                <Text style={[auroraType.number, styles.kpiValue, { color: aurora.text }]}>
+                  {latestRecord ? formatMeasurementNumber(latestRecord.value, metricConfig.decimals ?? 1) : '--'}
+                  {displayUnit ? (
+                    <Text style={[auroraFont('semibold'), styles.kpiUnit, { color: aurora.faint }]}>
+                      {` ${displayUnit}`}
+                    </Text>
+                  ) : null}
+                </Text>
+                <Text style={[auroraType.caption, styles.kpiHint, { color: aurora.faint }]}>
+                  {latestRecord ? formatMeasurementDate(latestRecord.date, 'long') : 'Sin fecha'}
+                </Text>
+              </AuroraCard>
+
+              <AuroraCard elevated style={styles.kpiBlock}>
+                <Text style={[auroraType.label, { color: aurora.faint }]}>Cambio total</Text>
+                <Text
+                  style={[
+                    auroraType.number,
+                    styles.kpiValue,
+                    {
+                      color: delta !== null
+                        ? delta >= 0
+                          ? aurora.tones.emerald.ink
+                          : aurora.tones.amber.ink
+                        : aurora.text,
+                    },
+                  ]}
+                >
+                  {delta === null
+                    ? '--'
+                    : `${delta > 0 ? '+' : ''}${formatMeasurementNumber(
+                        delta,
+                        metricConfig.decimals ?? 1,
+                      )}`}
+                  {displayUnit ? (
+                    <Text style={[auroraFont('semibold'), styles.kpiUnit, { color: aurora.faint }]}>
+                      {` ${displayUnit}`}
+                    </Text>
+                  ) : null}
+                </Text>
+                <Text style={[auroraType.caption, styles.kpiHint, { color: aurora.faint }]}>
+                  {visibleRecords.length} {visibleRecords.length === 1 ? 'registro' : 'registros'}
+                </Text>
+              </AuroraCard>
+            </View>
+
+            <AuroraSectionCard
+              title="Tendencia"
+              accessory={displayUnit ? <AuroraChip label={displayUnit} /> : null}
+            >
+              <View style={styles.chartLegend}>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: violet.tone }]} />
+                  <Text style={[auroraFont('semibold'), styles.legendText, { color: aurora.faint }]}>
+                    Máximo{' '}
+                    <Text style={{ color: aurora.text }}>
+                      {formatMeasurementNumber(Math.max(...visibleRecords.map((record) => record.value)), metricConfig.decimals ?? 1)}
+                      {displayUnit ? ` ${displayUnit}` : ''}
+                    </Text>
                   </Text>
                 </View>
-                <View style={styles.kpiBlock}>
-                  <Text style={styles.kpiLabel}>Cambio</Text>
-                  <Text
-                    style={[
-                      styles.kpiValue,
-                      delta !== null
-                        ? { color: delta >= 0 ? theme.colors.success : theme.colors.warning }
-                        : null,
-                    ]}
-                  >
-                    {delta === null
-                      ? '--'
-                      : `${delta > 0 ? '+' : ''}${formatMeasurementNumber(
-                          delta,
-                          metricConfig.decimals ?? 1,
-                        )}`}
-                    {displayUnit ? <Text style={styles.kpiUnit}> {displayUnit}</Text> : null}
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.legendDotRing, { borderColor: violet.tone }]} />
+                  <Text style={[auroraFont('semibold'), styles.legendText, { color: aurora.faint }]}>
+                    Mínimo{' '}
+                    <Text style={{ color: aurora.text }}>
+                      {formatMeasurementNumber(Math.min(...visibleRecords.map((record) => record.value)), metricConfig.decimals ?? 1)}
+                      {displayUnit ? ` ${displayUnit}` : ''}
+                    </Text>
                   </Text>
                 </View>
               </View>
 
               <View style={styles.chartWrapper}>
                 <Svg width={chartWidth} height={CHART_HEIGHT}>
+                  <Defs>
+                    <SvgGradient id={fillGradientId} x1="0" y1="0" x2="0" y2="1">
+                      <Stop offset="0" stopColor={violet.tone} stopOpacity={aurora.isDark ? '0.32' : '0.25'} />
+                      <Stop offset="1" stopColor={violet.tone} stopOpacity="0" />
+                    </SvgGradient>
+                    <SvgGradient id={lineGradientId} x1="0" y1="0" x2="1" y2="0">
+                      <Stop offset="0" stopColor={violet.tone} />
+                      <Stop offset="1" stopColor={violet.tone2} />
+                    </SvgGradient>
+                  </Defs>
                   {[0, 1, 2, 3].map((lineIndex) => {
                     const y =
                       CHART_PADDING_Y +
@@ -375,7 +475,7 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
                         x2={chartWidth - CHART_PADDING_X}
                         y1={y}
                         y2={y}
-                        stroke={theme.colors.border}
+                        stroke={aurora.border}
                         strokeWidth={1}
                         strokeDasharray="3 4"
                       />
@@ -383,8 +483,14 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
                   })}
                   {chartPath ? (
                     <Path
+                      d={`${chartPath} L ${chartPoints[chartPoints.length - 1].x} ${CHART_HEIGHT - CHART_PADDING_Y} L ${chartPoints[0].x} ${CHART_HEIGHT - CHART_PADDING_Y} Z`}
+                      fill={`url(#${fillGradientId})`}
+                    />
+                  ) : null}
+                  {chartPath ? (
+                    <Path
                       d={chartPath}
-                      stroke={theme.colors.primary}
+                      stroke={`url(#${lineGradientId})`}
                       strokeWidth={3}
                       fill="none"
                       strokeLinecap="round"
@@ -396,47 +502,81 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
                       key={index}
                       cx={point.x}
                       cy={point.y}
-                      r={4}
-                      fill={theme.colors.primary}
+                      r={index === chartPoints.length - 1 ? 6 : 4}
+                      fill={aurora.surface}
+                      stroke={violet.tone}
+                      strokeWidth={2}
                     />
                   ))}
                 </Svg>
               </View>
 
               <View style={styles.chartAxisLabels}>
-                <Text style={styles.axisLabel}>
-                  {formatMeasurementDate(visibleRecords[0]?.date, 'short')}
-                </Text>
-                <Text style={styles.axisLabel}>
-                  {formatMeasurementDate(visibleRecords[visibleRecords.length - 1]?.date, 'short')}
-                </Text>
+                <View style={styles.axisGroup}>
+                  <Text style={[auroraType.label, { color: aurora.faint }]}>Inicio</Text>
+                  <Text style={[auroraFont('bold'), styles.axisText, { color: aurora.text }]}>
+                    {formatMeasurementDate(visibleRecords[0]?.date, 'short')}
+                  </Text>
+                </View>
+                <View style={[styles.axisGroup, styles.axisGroupRight]}>
+                  <Text style={[auroraType.label, { color: aurora.faint }]}>Actual</Text>
+                  <Text style={[auroraFont('bold'), styles.axisText, { color: aurora.text }]}>
+                    {formatMeasurementDate(visibleRecords[visibleRecords.length - 1]?.date, 'short')}
+                  </Text>
+                </View>
               </View>
-            </Card>
+            </AuroraSectionCard>
 
-            <Card style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Historial reciente</Text>
-              <Text style={styles.sectionDescription}>
-                Últimos registros dentro del rango seleccionado.
-              </Text>
+            <AuroraSectionCard
+              title="Registros del rango"
+              description="Últimos registros dentro del rango seleccionado."
+              accessory={<AuroraChip label={`${recentRecords.length}`} />}
+            >
               <View style={styles.historyList}>
-                {recentRecords.map((record) => (
-                  <View key={record.id} style={styles.historyRow}>
-                    <View>
-                      <Text style={styles.historyDate}>
-                        {formatMeasurementDate(record.date, 'short')}
-                      </Text>
-                      <Text style={styles.historyHint}>
-                        {formatMeasurementDate(record.date, 'long')}
-                      </Text>
+                {recentRecords.map((record) => {
+                  const dateParts = formatMeasurementDate(record.date, 'short').split(' ');
+                  const tileDay = dateParts[0] && dateParts[0].length <= 2 ? dateParts[0] : '—';
+                  const tileMonth = dateParts[1] ?? '';
+
+                  return (
+                    <View
+                      key={record.id}
+                      style={[
+                        styles.historyRow,
+                        { backgroundColor: aurora.surface2, borderColor: aurora.border },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.historyDateTile,
+                          { backgroundColor: aurora.surface, borderColor: aurora.border },
+                        ]}
+                      >
+                        <Text style={[auroraFont('extrabold'), styles.historyMonth, { color: violet.ink }]}>
+                          {tileMonth}
+                        </Text>
+                        <Text style={[auroraFont('extrabold'), styles.historyDay, { color: aurora.text }]}>
+                          {tileDay}
+                        </Text>
+                      </View>
+                      <View style={styles.historyCopy}>
+                        <Text style={[auroraFont('extrabold'), styles.historyValue, { color: aurora.text }]}>
+                          {formatMeasurementNumber(record.value, metricConfig.decimals ?? 1)}
+                          {displayUnit ? (
+                            <Text style={[auroraFont('semibold'), styles.historyUnit, { color: aurora.faint }]}>
+                              {` ${displayUnit}`}
+                            </Text>
+                          ) : null}
+                        </Text>
+                        <Text style={[auroraType.caption, styles.historyHint, { color: aurora.faint }]}>
+                          {formatMeasurementDate(record.date, 'long')}
+                        </Text>
+                      </View>
                     </View>
-                    <Text style={styles.historyValue}>
-                      {formatMeasurementNumber(record.value, metricConfig.decimals ?? 1)}
-                      {displayUnit ? <Text style={styles.historyUnit}> {displayUnit}</Text> : null}
-                    </Text>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
-            </Card>
+            </AuroraSectionCard>
           </>
         ) : null}
       </ScrollView>
@@ -444,189 +584,160 @@ export const MeasurementProgressScreen: React.FC<MeasurementProgressScreenProps>
   );
 };
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: theme.colors.background,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      paddingBottom: spacing.sm,
-    },
-    backButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    headerContent: {
-      flex: 1,
-    },
-    headerTitle: {
-      fontSize: fontSize.xl,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    headerSubtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    headerSpacer: {
-      width: 40,
-    },
-    scrollView: {
-      flex: 1,
-    },
-    scrollContent: {
-      paddingHorizontal: spacing.lg,
-      paddingBottom: spacing.xxl,
-      gap: spacing.md,
-    },
-    rangeRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginBottom: spacing.sm,
-    },
-    rangeChip: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    rangeChipActive: {
-      backgroundColor: theme.colors.primarySoft,
-      borderColor: theme.colors.primaryBorder,
-    },
-    rangeChipText: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textSecondary,
-    },
-    rangeChipTextActive: {
-      color: theme.colors.primary,
-    },
-    sectionCard: {
-      marginBottom: spacing.md,
-    },
-    sectionTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    sectionDescription: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    centerState: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xl,
-      gap: spacing.md,
-    },
-    centerTitle: {
-      fontSize: fontSize.xl,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    centerText: {
-      fontSize: fontSize.base,
-      color: theme.colors.textSecondary,
-      textAlign: 'center',
-    },
-    kpiRow: {
-      flexDirection: 'row',
-      gap: spacing.md,
-      marginBottom: spacing.md,
-    },
-    kpiBlock: {
-      flex: 1,
-      padding: spacing.md,
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    kpiLabel: {
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    kpiValue: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.xl,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    kpiUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: theme.colors.textMuted,
-    },
-    chartWrapper: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      paddingVertical: spacing.md,
-    },
-    chartAxisLabels: {
-      marginTop: spacing.sm,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-    },
-    axisLabel: {
-      fontSize: fontSize.xs,
-      color: theme.colors.textMuted,
-    },
-    historyList: {
-      marginTop: spacing.md,
-      gap: spacing.sm,
-    },
-    historyRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      padding: spacing.md,
-      borderRadius: borderRadius.lg,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    historyDate: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    historyHint: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.xs,
-      color: theme.colors.textMuted,
-    },
-    historyValue: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    historyUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: theme.colors.textMuted,
-    },
-  });
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 18,
+    paddingBottom: 32,
+    gap: 14,
+  },
+  rangeSection: {
+    marginTop: 2,
+  },
+  rangeChipsRow: {
+    gap: 6,
+    paddingBottom: 2,
+  },
+  rangeChip: {
+    height: 40,
+    paddingHorizontal: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  rangeChipText: {
+    fontSize: 13,
+  },
+  pressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.97 }],
+  },
+  sectionCard: {
+    marginTop: 0,
+  },
+  sectionDescription: {
+    marginTop: 8,
+    lineHeight: 20,
+  },
+  centerState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    gap: 12,
+  },
+  centerText: {
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  kpiBlock: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 22,
+  },
+  kpiValue: {
+    marginTop: 8,
+  },
+  kpiUnit: {
+    fontSize: 15,
+  },
+  kpiHint: {
+    marginTop: 8,
+  },
+  chartLegend: {
+    flexDirection: 'row',
+    gap: 14,
+    marginTop: 10,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  legendDotRing: {
+    borderWidth: 2,
+    backgroundColor: 'transparent',
+  },
+  legendText: {
+    fontSize: 12,
+  },
+  chartWrapper: {
+    marginTop: 16,
+    width: '100%',
+    alignItems: 'center',
+  },
+  chartAxisLabels: {
+    marginTop: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  axisGroup: {
+    flex: 1,
+  },
+  axisGroupRight: {
+    alignItems: 'flex-end',
+  },
+  axisText: {
+    marginTop: 3,
+    fontSize: 12.5,
+  },
+  historyList: {
+    marginTop: 14,
+    gap: 8,
+  },
+  historyRow: {
+    minHeight: 70,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  historyDateTile: {
+    width: 46,
+    height: 50,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  historyMonth: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  historyDay: {
+    fontSize: 18,
+    lineHeight: 21,
+  },
+  historyCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  historyValue: {
+    fontSize: 16,
+  },
+  historyUnit: {
+    fontSize: 13,
+  },
+  historyHint: {
+    marginTop: 2,
+  },
+});

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -8,26 +9,34 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
+  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { Button, LoadingSpinner } from '../src/components/common';
+import { LoadingSpinner } from '../src/components/common';
 import { CalendarDatePickerModal } from '../src/components/calendar/CalendarDatePickerModal';
+import { AuthBackdrop } from '../src/components/auth/AuthBackdrop';
 import {
-  OnboardingChoiceChip,
-  OnboardingProgressHeader,
-  OnboardingStepTransition,
-} from '../src/components/onboarding';
-import { borderRadius, brandColors, fontSize, spacing } from '../src/constants/colors';
+  AuroraButton,
+  AuroraCallout,
+  AuroraCard,
+  AuroraGlass,
+  AuroraTextField,
+  IconBadge,
+  type AuroraIconName,
+} from '../src/components/aurora';
+import { OnboardingStepTransition } from '../src/components/onboarding';
 import { onboardingService } from '../src/services/onboarding';
 import {
   readPersistentCache,
@@ -35,7 +44,13 @@ import {
   writePersistentCache,
 } from '../src/services/persistentCache';
 import { useAuthStore } from '../src/store/authStore';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../src/theme';
+import {
+  auroraFont,
+  getAuroraTokens,
+  useAurora,
+  type AuroraTone,
+} from '../src/theme/aurora';
+import { getScaledFontSize, isSmallScreen } from '../src/utils/responsive';
 import {
   formatLocalDate,
   getTodayDateKey,
@@ -103,6 +118,18 @@ const genreOptions: { value: OnboardingGenre; label: string }[] = [
   { value: 'female', label: 'Femenino' },
 ];
 
+// Iconos y tonos del tablero Aurora para las cinco tarjetas de objetivo.
+const GOAL_LOOKS: { icon: AuroraIconName; tone: AuroraTone }[] = [
+  { icon: 'flame-outline', tone: 'amber' },
+  { icon: 'barbell-outline', tone: 'blue' },
+  { icon: 'contrast-outline', tone: 'emerald' },
+  { icon: 'trending-up-outline', tone: 'violet' },
+  { icon: 'heart-outline', tone: 'rose' },
+];
+
+// El degradado principal se mantiene claro en ambos temas para que el texto blanco contraste.
+const PRIMARY_GRADIENT = getAuroraTokens(false).tones.blue.gradient;
+
 type OnboardingDraft = {
   activeStep: number;
   selectedGoalId: number | null;
@@ -133,6 +160,20 @@ const parsePositiveNumber = (value: string) => {
   return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : null;
 };
 
+const getAgeFromDateKey = (value: string) => {
+  if (!value) return null;
+  const birthDate = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(birthDate.getTime())) return null;
+
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDifference = today.getMonth() - birthDate.getMonth();
+  if (monthDifference < 0 || (monthDifference === 0 && today.getDate() < birthDate.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 ? age : null;
+};
+
 // El teclado decimal de iOS muestra coma si el formato numérico del teléfono la usa.
 // Antes se borraba: "79,90" llegaba al backend como 7990 kg.
 const sanitizeDecimalInput = (value: string) => {
@@ -161,9 +202,10 @@ const getMeasurementsError = (weightKg: string, heightCm: string) => {
 };
 
 export default function OnboardingScreen() {
-  const styles = useThemedStyles(createStyles);
-  const { theme } = useAppTheme();
+  const aurora = useAurora();
   const insets = useSafeAreaInsets();
+  const { width, height: screenHeight } = useWindowDimensions();
+  const smallScreen = isSmallScreen(width);
   const { isAuthenticated, isInitialized, logout, refreshUser, user } = useAuthStore();
 
   const [activeStep, setActiveStep] = useState(0);
@@ -196,6 +238,17 @@ export default function OnboardingScreen() {
 
   const todayKey = getTodayDateKey();
   const selectedGoal = goals.find((goal) => goal.id === selectedGoalId) ?? null;
+  const contentPadding = smallScreen ? 16 : 20;
+  const age = getAgeFromDateKey(dateOfBirth);
+
+  const scaledText = useMemo(
+    () => ({
+      stepLabel: { fontSize: getScaledFontSize(12, width) },
+      stepTitle: { fontSize: getScaledFontSize(27, width) },
+      stepHint: { fontSize: getScaledFontSize(14, width) },
+    }),
+    [width],
+  );
 
   const shakeStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: shakeX.value }],
@@ -510,7 +563,7 @@ export default function OnboardingScreen() {
 
   const addInjury = () => {
     if (!newInjury.name.trim() || !newInjury.body_part.trim()) {
-      setStepError('Agrega nombre y parte del cuerpo para registrar la lesion.');
+      setStepError('Agrega nombre y parte del cuerpo para registrar la lesión.');
       return;
     }
 
@@ -622,9 +675,19 @@ export default function OnboardingScreen() {
 
   const datePickerTitle = (() => {
     if (datePickerTarget === 'birth') return 'Fecha de nacimiento';
-    if (datePickerTarget === 'diagnosis') return 'Fecha de diagnostico';
+    if (datePickerTarget === 'diagnosis') return 'Fecha de diagnóstico';
     return 'Fecha de recuperación';
   })();
+
+  const measurementsError = getMeasurementsError(weightKg, heightCm);
+  const numericWeight = parsePositiveNumber(weightKg);
+  const numericHeight = parsePositiveNumber(heightCm);
+  const imcHint =
+    !measurementsError && numericWeight && numericHeight
+      ? `IMC aproximado: ${(
+          Math.round((numericWeight / (numericHeight / 100) ** 2) * 10) / 10
+        ).toLocaleString('es-MX', { minimumFractionDigits: 1 })}. Tu profesional lo revisa contigo.`
+      : null;
 
   if (!isInitialized || (isAuthenticated && isLoadingOptions)) {
     return <LoadingSpinner fullScreen text="Preparando onboarding..." />;
@@ -632,12 +695,22 @@ export default function OnboardingScreen() {
 
   if (loadError) {
     return (
-      <View style={styles.centeredState}>
-        <Ionicons name="alert-circle-outline" size={36} color={styles.centeredError.color} />
-        <Text style={styles.centeredTitle}>No pudimos cargar el onboarding</Text>
-        <Text style={styles.centeredError}>{loadError}</Text>
-        <Button
-          title="Reintentar"
+      <View style={[styles.centeredState, { backgroundColor: aurora.ground }]}>
+        <Ionicons name="alert-circle-outline" size={36} color={aurora.tones.rose.ink} />
+        <Text style={[styles.centeredTitle, auroraFont('extrabold'), { color: aurora.text }]}>
+          No pudimos cargar el onboarding
+        </Text>
+        <Text
+          style={[
+            styles.centeredError,
+            auroraFont('medium'),
+            { color: aurora.tones.rose.ink },
+          ]}
+        >
+          {loadError}
+        </Text>
+        <AuroraButton
+          label="Reintentar"
           onPress={() => {
             setLoadError(null);
             setIsLoadingOptions(true);
@@ -647,7 +720,7 @@ export default function OnboardingScreen() {
                 setAllergens(nextAllergens);
               })
               .catch(() => {
-          setLoadError('No pudimos cargar las opciones. Revisa tu conexión e intenta de nuevo.');
+                setLoadError('No pudimos cargar las opciones. Revisa tu conexión e intenta de nuevo.');
               })
               .finally(() => setIsLoadingOptions(false));
           }}
@@ -658,426 +731,786 @@ export default function OnboardingScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: insets.top + spacing.md }]}>
+    <View style={[styles.root, { backgroundColor: aurora.ground }]}>
+      <AuthBackdrop width={width} height={screenHeight} />
+
+      <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <View style={styles.headerTop}>
-          <View style={styles.headerCopy}>
-            <Text style={styles.stepLabel}>
-              Paso {activeStep + 1} de {stepTitles.length}
-            </Text>
-            <OnboardingProgressHeader
-              stepIndex={activeStep}
-              totalSteps={stepTitles.length}
-              title={stepTitles[activeStep]}
-              theme={theme}
-            />
-            <Text style={styles.stepHint}>{stepHints[activeStep]}</Text>
-          </View>
+          <Text
+            style={[
+              styles.stepLabel,
+              scaledText.stepLabel,
+              auroraFont('extrabold'),
+              { color: aurora.tones.blue.ink },
+            ]}
+          >
+            Paso {activeStep + 1} de {stepTitles.length}
+          </Text>
 
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Salir del onboarding"
             onPress={handleExit}
-            style={styles.exitButton}
+            style={({ pressed }) => [
+              styles.exitButton,
+              {
+                backgroundColor: aurora.glass,
+                borderColor: aurora.glassBorder,
+                boxShadow: aurora.shadow,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
           >
-            <Ionicons name="log-out-outline" size={18} color={styles.exitText.color} />
-            <Text style={styles.exitText}>Salir</Text>
+            <Text
+              style={[
+                styles.exitText,
+                auroraFont('bold'),
+                { color: aurora.muted },
+              ]}
+            >
+              Salir
+            </Text>
           </Pressable>
         </View>
+
+        <View style={styles.progressSegments}>
+          {stepTitles.map((title, index) =>
+            index <= activeStep ? (
+              <LinearGradient
+                key={title}
+                colors={aurora.tones.blue.gradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.progressSegment}
+              />
+            ) : (
+              <View
+                key={title}
+                style={[styles.progressSegment, { backgroundColor: aurora.surface3 }]}
+              />
+            ),
+          )}
+        </View>
+
+        <Animated.Text
+          key={activeStep}
+          entering={FadeIn.duration(220)}
+          style={[
+            styles.stepTitle,
+            scaledText.stepTitle,
+            auroraFont('extrabold'),
+            { color: aurora.text },
+          ]}
+        >
+          {stepTitles[activeStep]}
+        </Animated.Text>
+        <Text
+          style={[
+            styles.stepHint,
+            scaledText.stepHint,
+            auroraFont('medium'),
+            { color: aurora.muted },
+          ]}
+        >
+          {stepHints[activeStep]}
+        </Text>
       </View>
 
       <KeyboardAvoidingView
-        style={styles.keyboardAvoiding}
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <OnboardingStepTransition stepKey={activeStep} direction={stepDirection}>
-          <Animated.View style={shakeStyle}>
-            <View style={styles.card}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, { paddingHorizontal: contentPadding }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <OnboardingStepTransition stepKey={activeStep} direction={stepDirection}>
+            <Animated.View style={shakeStyle}>
               {activeStep === 0 ? (
-                <View>
-                  <Text style={styles.cardTitle}>¿Cuál es tu objetivo principal?</Text>
-                  <Text style={styles.cardSubtitle}>
-                    Selecciona el objetivo que mejor te describe.
-                  </Text>
-                  <View style={styles.chipGrid}>
-                    {goals.map((goal) => (
-                      <OnboardingChoiceChip
-                        key={goal.id}
-                        label={goal.name}
-                        isSelected={selectedGoalId === goal.id}
-                        onPress={() => {
-                          setSelectedGoalId(goal.id);
-                          setStepError(null);
-                        }}
-                        theme={theme}
-                      />
-                    ))}
-                  </View>
-                  {selectedGoal?.description ? (
-                    <Text style={styles.goalDescription}>{selectedGoal.description}</Text>
-                  ) : null}
-                </View>
-              ) : null}
-
-          {activeStep === 1 ? (
-            <View>
-              <Text style={styles.cardTitle}>Tienes alergias o intolerancias?</Text>
-              <Text style={styles.cardSubtitle}>Puedes elegir varias o continuar sin seleccionar.</Text>
-              <View style={styles.searchBox}>
-                <Ionicons name="search-outline" size={18} color={styles.searchIcon.color} />
-                <TextInput
-                  value={allergenSearch}
-                  onChangeText={setAllergenSearch}
-                  placeholder="Buscar alergias..."
-                  placeholderTextColor={styles.searchPlaceholder.color}
-                  style={styles.searchInput}
-                />
-              </View>
-              <View style={styles.chipGrid}>
-                {filteredAllergens.map((allergen) => (
-                  <OnboardingChoiceChip
-                    key={allergen.id}
-                    label={allergen.name}
-                    isSelected={selectedAllergenIds.includes(allergen.id)}
-                    onPress={() => toggleAllergen(allergen.id)}
-                    theme={theme}
-                  />
-                ))}
-              </View>
-              {filteredAllergens.length === 0 ? (
-                <Text style={styles.emptyText}>No encontramos resultados.</Text>
-              ) : null}
-            </View>
-          ) : null}
-
-          {activeStep === 2 ? (
-            <View>
-              <Text style={styles.cardTitle}>Confirma tus datos</Text>
-              <Text style={styles.cardSubtitle}>Necesitamos estos datos para personalizar calculos.</Text>
-
-              <Text style={styles.fieldLabel}>Fecha de nacimiento</Text>
-              <Pressable
-                onPress={() => setDatePickerTarget('birth')}
-                style={styles.dateButton}
-              >
-                <Ionicons name="calendar-outline" size={20} color={brandColors.sky} />
-                <Text style={dateOfBirth ? styles.dateButtonText : styles.datePlaceholder}>
-                  {formatDateLabel(dateOfBirth, 'Seleccionar fecha')}
-                </Text>
-              </Pressable>
-
-              <Text style={styles.fieldLabel}>Sexo</Text>
-              <View style={styles.segmentRow}>
-                {genreOptions.map((option) => {
-                  const isSelected = genre === option.value;
-
-                  return (
-                    <Pressable
-                      key={option.value}
-                      onPress={() => {
-                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                        setGenre(option.value);
-                        setStepError(null);
-                      }}
-                      style={[
-                        styles.segmentButton,
-                        isSelected ? styles.segmentButtonSelected : null,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.segmentText,
-                          isSelected ? styles.segmentTextSelected : null,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ) : null}
-
-          {activeStep === 3 ? (
-            <View>
-              <Text style={styles.cardTitle}>Medidas actuales</Text>
-              <Text style={styles.cardSubtitle}>Ingresa peso y altura para ajustar tus metas.</Text>
-              <View style={styles.twoColumn}>
-                <View style={styles.metricField}>
-                  <Text style={styles.fieldLabel}>Peso (kg)</Text>
-                  <TextInput
-                    value={weightKg}
-                    onChangeText={(value) => {
-                      setWeightKg(sanitizeDecimalInput(value));
-                      setStepError(null);
-                    }}
-                    keyboardType="decimal-pad"
-                    placeholder="78.5"
-                    placeholderTextColor={styles.searchPlaceholder.color}
-                    style={styles.textField}
-                  />
-                </View>
-                <View style={styles.metricField}>
-                  <Text style={styles.fieldLabel}>Altura (cm)</Text>
-                  <TextInput
-                    value={heightCm}
-                    onChangeText={(value) => {
-                      setHeightCm(sanitizeDecimalInput(value));
-                      setStepError(null);
-                    }}
-                    keyboardType="decimal-pad"
-                    placeholder="175"
-                    placeholderTextColor={styles.searchPlaceholder.color}
-                    style={styles.textField}
-                  />
-                </View>
-              </View>
-            </View>
-          ) : null}
-
-          {activeStep === 4 ? (
-            <View>
-              <Text style={styles.cardTitle}>Preferencias de alimentos</Text>
-              <Text style={styles.cardSubtitle}>Agrega lo que te gusta y lo que prefieres evitar.</Text>
-
-              <PreferenceEditor
-                label="Alimentos que te gustan"
-                value={currentLike}
-                onChange={setCurrentLike}
-                onAdd={() => addPreference('like')}
-                items={likes}
-                onRemove={(item) => removePreference('like', item)}
-                positive
-                styles={styles}
-              />
-
-              <PreferenceEditor
-                label="Alimentos que no te gustan"
-                value={currentDislike}
-                onChange={setCurrentDislike}
-                onAdd={() => addPreference('dislike')}
-                items={dislikes}
-                onRemove={(item) => removePreference('dislike', item)}
-                styles={styles}
-              />
-            </View>
-          ) : null}
-
-          {activeStep === 5 ? (
-            <View>
-              <Text style={styles.cardTitle}>Historial medico</Text>
-              <Text style={styles.cardSubtitle}>Comparte lesiones, cirugias o notas relevantes.</Text>
-
-              <Text style={styles.fieldLabel}>Condiciones medicas</Text>
-              <TextInput
-                value={medicalConditions}
-                onChangeText={setMedicalConditions}
-                placeholder="Ej. diabetes, hipertension..."
-                placeholderTextColor={styles.searchPlaceholder.color}
-                multiline
-                style={[styles.textField, styles.multilineField]}
-              />
-
-              <View style={styles.injuryBox}>
-                <Text style={styles.sectionTitle}>Lesiones / cirugias</Text>
-                <TextInput
-                  value={newInjury.body_part}
-                  onChangeText={(value) =>
-                    setNewInjury((currentInjury) => ({ ...currentInjury, body_part: value }))
-                  }
-                  placeholder="Parte del cuerpo"
-                  placeholderTextColor={styles.searchPlaceholder.color}
-                  style={styles.textField}
-                />
-                <TextInput
-                  value={newInjury.name}
-                  onChangeText={(value) =>
-                    setNewInjury((currentInjury) => ({ ...currentInjury, name: value }))
-                  }
-                  placeholder="Nombre de lesion o cirugia"
-                  placeholderTextColor={styles.searchPlaceholder.color}
-                  style={styles.textField}
-                />
-
-                <Text style={styles.fieldLabel}>Severidad</Text>
-                <View style={styles.severityRow}>
-                  {[1, 2, 3, 4, 5].map((value) => {
-                    const isSelected = newInjury.severity === value;
+                <View style={styles.stepStack}>
+                  {goals.map((goal, index) => {
+                    const look = GOAL_LOOKS[index % GOAL_LOOKS.length];
+                    const isSelected = selectedGoalId === goal.id;
 
                     return (
                       <Pressable
-                        key={value}
-                        onPress={() =>
-                          setNewInjury((currentInjury) => ({
-                            ...currentInjury,
-                            severity: value,
-                          }))
-                        }
-                        style={[
-                          styles.severityButton,
-                          isSelected ? styles.severityButtonSelected : null,
+                        key={goal.id}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: isSelected }}
+                        accessibilityLabel={goal.name}
+                        onPress={() => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          setSelectedGoalId(goal.id);
+                          setStepError(null);
+                        }}
+                        style={({ pressed }) => [
+                          styles.goalCard,
+                          {
+                            backgroundColor: aurora.surface,
+                            borderColor: isSelected ? aurora.tones.blue.tone : aurora.border,
+                            borderWidth: isSelected ? 1.5 : 1,
+                            boxShadow: aurora.shadow,
+                            opacity: pressed ? 0.96 : 1,
+                          },
                         ]}
                       >
-                        <Text
+                        <IconBadge icon={look.icon} tone={look.tone} size={46} />
+                        <View style={styles.goalCopy}>
+                          <Text
+                            style={[
+                              styles.goalName,
+                              auroraFont('extrabold'),
+                              { color: aurora.text },
+                            ]}
+                          >
+                            {goal.name}
+                          </Text>
+                          {goal.description ? (
+                            <Text
+                              style={[
+                                styles.goalDescription,
+                                auroraFont('medium'),
+                                { color: aurora.muted },
+                              ]}
+                            >
+                              {goal.description}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View
                           style={[
-                            styles.severityText,
-                            isSelected ? styles.severityTextSelected : null,
+                            styles.radio,
+                            isSelected
+                              ? null
+                              : { borderWidth: 2, borderColor: aurora.borderStrong },
                           ]}
                         >
-                          {value}
-                        </Text>
+                          {isSelected ? (
+                            <LinearGradient
+                              colors={aurora.tones.blue.gradient}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={[StyleSheet.absoluteFill, styles.radioFill]}
+                            />
+                          ) : null}
+                          {isSelected ? (
+                            <Ionicons name="checkmark" size={13} color={aurora.onTone} />
+                          ) : null}
+                        </View>
                       </Pressable>
                     );
                   })}
                 </View>
+              ) : null}
 
-                <Text style={styles.fieldLabel}>Estado</Text>
-                <View style={styles.chipGrid}>
-                  {statusOptions.map((option) => (
-                    <OnboardingChoiceChip
-                      key={option.value}
-                      label={option.label}
-                      isSelected={newInjury.status === option.value}
-                      onPress={() =>
-                        setNewInjury((currentInjury) => ({
-                          ...currentInjury,
-                          status: option.value,
-                        }))
-                      }
-                      compact
-                      theme={theme}
+              {activeStep === 1 ? (
+                <View>
+                  <View
+                    style={[
+                      styles.searchBox,
+                      { backgroundColor: aurora.surface, borderColor: aurora.borderStrong },
+                    ]}
+                  >
+                    <Ionicons name="search-outline" size={18} color={aurora.faint} />
+                    <TextInput
+                      value={allergenSearch}
+                      onChangeText={setAllergenSearch}
+                      placeholder="Buscar alergias…"
+                      placeholderTextColor={aurora.faint}
+                      accessibilityLabel="Buscar alergias"
+                      selectionColor={aurora.tones.blue.tone}
+                      style={[
+                        styles.searchInput,
+                        auroraFont('medium'),
+                        { color: aurora.text },
+                      ]}
                     />
-                  ))}
-                </View>
-
-                <TextInput
-                  value={newInjury.limitations}
-                  onChangeText={(value) =>
-                    setNewInjury((currentInjury) => ({ ...currentInjury, limitations: value }))
-                  }
-                  placeholder="Limitaciones"
-                  placeholderTextColor={styles.searchPlaceholder.color}
-                  style={styles.textField}
-                />
-
-                <View style={styles.twoColumn}>
-                  <Pressable
-                    onPress={() => setDatePickerTarget('diagnosis')}
-                    style={[styles.dateButton, styles.metricField]}
+                  </View>
+                  <Text
+                    style={[
+                      styles.helperText,
+                      auroraFont('medium'),
+                      { color: aurora.faint },
+                    ]}
                   >
-                    <Text style={newInjury.diagnosis_date ? styles.dateButtonText : styles.datePlaceholder}>
-                      {formatDateLabel(newInjury.diagnosis_date, 'Diagnostico')}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setDatePickerTarget('recovery')}
-                    style={[styles.dateButton, styles.metricField]}
-                  >
-                    <Text style={newInjury.recovery_date ? styles.dateButtonText : styles.datePlaceholder}>
-                      {formatDateLabel(newInjury.recovery_date, 'Recuperación')}
-                    </Text>
-                  </Pressable>
-                </View>
-
-                <Button
-                  title="Agregar lesion"
-                  onPress={addInjury}
-                  variant="secondary"
-                  fullWidth
-                  style={styles.addInjuryButton}
-                />
-
-                {injuries.map((injury, index) => (
-                  <View key={`${injury.name}-${index}`} style={styles.injuryItem}>
-                    <View style={styles.injuryItemCopy}>
-                      <Text style={styles.injuryItemTitle}>{injury.name}</Text>
-                      <Text style={styles.injuryItemSubtitle}>
-                        {injury.body_part} - severidad {injury.severity}
-                      </Text>
-                    </View>
-                    <Pressable
-                      onPress={() =>
-                        setInjuries((currentInjuries) =>
-                          currentInjuries.filter((_, itemIndex) => itemIndex !== index),
-                        )
-                      }
-                      style={styles.removeButton}
+                    Puedes elegir varias o continuar sin seleccionar.
+                  </Text>
+                  <View style={styles.chipGrid}>
+                    {filteredAllergens.map((allergen) => (
+                      <ChoiceChip
+                        key={allergen.id}
+                        label={allergen.name}
+                        selected={selectedAllergenIds.includes(allergen.id)}
+                        onPress={() => toggleAllergen(allergen.id)}
+                      />
+                    ))}
+                  </View>
+                  {filteredAllergens.length === 0 ? (
+                    <Text
+                      style={[
+                        styles.helperTextSpaced,
+                        auroraFont('medium'),
+                        { color: aurora.muted },
+                      ]}
                     >
-                      <Ionicons name="close" size={16} color={styles.removeButtonText.color} />
+                      No encontramos resultados.
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {activeStep === 2 ? (
+                <View style={styles.stepStack}>
+                  <Text
+                    style={[
+                      styles.stepNote,
+                      auroraFont('medium'),
+                      { color: aurora.muted },
+                    ]}
+                  >
+                    Necesitamos estos datos para personalizar tus cálculos.
+                  </Text>
+
+                  <View>
+                    <Text
+                      style={[
+                        styles.fieldLabel,
+                        auroraFont('bold'),
+                        { color: aurora.text },
+                      ]}
+                    >
+                      Fecha de nacimiento
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Fecha de nacimiento: ${formatDateLabel(
+                        dateOfBirth,
+                        'sin seleccionar',
+                      )}. Cambiar`}
+                      onPress={() => setDatePickerTarget('birth')}
+                      style={({ pressed }) => [
+                        styles.dateCard,
+                        {
+                          backgroundColor: aurora.surface,
+                          borderColor: aurora.tones.blue.line,
+                          boxShadow: aurora.shadow,
+                          opacity: pressed ? 0.98 : 1,
+                        },
+                      ]}
+                    >
+                      <IconBadge icon="calendar-outline" tone="blue" size={40} />
+                      <View style={styles.dateCopy}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.dateValue,
+                            auroraFont('extrabold'),
+                            { color: aurora.text },
+                          ]}
+                        >
+                          {formatDateLabel(dateOfBirth, 'Seleccionar fecha')}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.dateCaption,
+                            auroraFont('medium'),
+                            { color: aurora.faint },
+                          ]}
+                        >
+                          {age !== null
+                            ? `${age} años · toca para cambiarla`
+                            : 'Toca para elegir la fecha'}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={17} color={aurora.faint} />
                     </Pressable>
                   </View>
-                ))}
-              </View>
 
-              <Text style={styles.fieldLabel}>Notas adicionales</Text>
-              <TextInput
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Cualquier otro detalle que debamos saber..."
-                placeholderTextColor={styles.searchPlaceholder.color}
-                multiline
-                style={[styles.textField, styles.multilineField]}
+                  <View>
+                    <Text
+                      style={[
+                        styles.fieldLabel,
+                        auroraFont('bold'),
+                        { color: aurora.text },
+                      ]}
+                    >
+                      Sexo
+                    </Text>
+                    <View style={styles.twoColumn}>
+                      {genreOptions.map((option) => (
+                        <SelectOption
+                          key={option.value}
+                          label={option.label}
+                          selected={genre === option.value}
+                          onPress={() => {
+                            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                            setGenre(option.value);
+                            setStepError(null);
+                          }}
+                        />
+                      ))}
+                    </View>
+                    <Text
+                      style={[
+                        styles.helperTextSpaced,
+                        auroraFont('medium'),
+                        { color: aurora.faint },
+                      ]}
+                    >
+                      Lo usamos para calcular tu gasto energético y tus metas.
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {activeStep === 3 ? (
+                <View style={styles.stepStack}>
+                  <View style={styles.twoColumn}>
+                    <MetricCard
+                      label="Peso"
+                      unit="kg"
+                      value={weightKg}
+                      placeholder="78.5"
+                      onChange={(value) => {
+                        setWeightKg(sanitizeDecimalInput(value));
+                        setStepError(null);
+                      }}
+                    />
+                    <MetricCard
+                      label="Altura"
+                      unit="cm"
+                      value={heightCm}
+                      placeholder="175"
+                      onChange={(value) => {
+                        setHeightCm(sanitizeDecimalInput(value));
+                        setStepError(null);
+                      }}
+                    />
+                  </View>
+                  <Text
+                    accessibilityRole={measurementsError ? 'alert' : undefined}
+                    accessibilityLiveRegion="polite"
+                    style={[
+                      styles.measureHint,
+                      auroraFont('semibold'),
+                      measurementsError
+                        ? { color: aurora.tones.rose.ink, backgroundColor: aurora.tones.rose.soft }
+                        : { color: aurora.muted, backgroundColor: aurora.surface2 },
+                    ]}
+                  >
+                    {measurementsError ?? imcHint ?? 'Ingresa peso y altura válidos.'}
+                  </Text>
+                </View>
+              ) : null}
+
+              {activeStep === 4 ? (
+                <View style={styles.stepStack}>
+                  <PreferenceCard
+                    title="Alimentos que te gustan"
+                    tone="emerald"
+                    value={currentLike}
+                    onChange={setCurrentLike}
+                    onAdd={() => addPreference('like')}
+                    items={likes}
+                    onRemove={(item) => removePreference('like', item)}
+                  />
+                  <PreferenceCard
+                    title="Alimentos que no te gustan"
+                    tone="rose"
+                    value={currentDislike}
+                    onChange={setCurrentDislike}
+                    onAdd={() => addPreference('dislike')}
+                    items={dislikes}
+                    onRemove={(item) => removePreference('dislike', item)}
+                  />
+                </View>
+              ) : null}
+
+              {activeStep === 5 ? (
+                <View style={styles.stepStack}>
+                  <AuroraTextField
+                    label="Condiciones médicas"
+                    value={medicalConditions}
+                    onChangeText={setMedicalConditions}
+                    placeholder="Ej. diabetes, hipertensión…"
+                    placeholderTextColor={aurora.faint}
+                    multiline
+                    tone="blue"
+                  />
+
+                  <AuroraCard padding={16} radius={22}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        auroraFont('extrabold'),
+                        { color: aurora.text },
+                      ]}
+                    >
+                      Lesiones o cirugías
+                    </Text>
+
+                    {injuries.map((injury, index) => {
+                      const statusLabel =
+                        statusOptions.find((option) => option.value === injury.status)?.label ??
+                        'Activa';
+
+                      return (
+                        <AuroraCallout
+                          key={`${injury.name}-${index}`}
+                          tone="amber"
+                          icon="medkit-outline"
+                          title={injury.name}
+                          text={`${injury.body_part} · severidad ${injury.severity} · ${statusLabel.toLowerCase()}`}
+                          style={styles.injuryCallout}
+                          accessory={
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`Quitar ${injury.name}`}
+                              onPress={() =>
+                                setInjuries((currentInjuries) =>
+                                  currentInjuries.filter((_, itemIndex) => itemIndex !== index),
+                                )
+                              }
+                              hitSlop={8}
+                              style={styles.removeInjury}
+                            >
+                              <Ionicons name="close" size={16} color={aurora.faint} />
+                            </Pressable>
+                          }
+                        />
+                      );
+                    })}
+
+                    <Text
+                      style={[
+                        styles.fieldLabel,
+                        auroraFont('bold'),
+                        { color: aurora.text },
+                      ]}
+                    >
+                      Agregar otra
+                    </Text>
+                    <View style={styles.twoColumn}>
+                      <AuroraTextField
+                        accessibilityLabel="Parte del cuerpo"
+                        value={newInjury.body_part}
+                        onChangeText={(value) =>
+                          setNewInjury((currentInjury) => ({ ...currentInjury, body_part: value }))
+                        }
+                        placeholder="Parte del cuerpo"
+                        placeholderTextColor={aurora.faint}
+                        tone="blue"
+                      />
+                      <AuroraTextField
+                        accessibilityLabel="Nombre de la lesión o cirugía"
+                        value={newInjury.name}
+                        onChangeText={(value) =>
+                          setNewInjury((currentInjury) => ({ ...currentInjury, name: value }))
+                        }
+                        placeholder="Lesión o cirugía"
+                        placeholderTextColor={aurora.faint}
+                        tone="blue"
+                      />
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.subLabel,
+                        auroraFont('bold'),
+                        { color: aurora.muted },
+                      ]}
+                    >
+                      Severidad
+                    </Text>
+                    <View style={styles.severityRow}>
+                      {[1, 2, 3, 4, 5].map((value) => (
+                        <SelectOption
+                          key={value}
+                          label={String(value)}
+                          tabular
+                          height={42}
+                          selected={newInjury.severity === value}
+                          onPress={() =>
+                            setNewInjury((currentInjury) => ({
+                              ...currentInjury,
+                              severity: value,
+                            }))
+                          }
+                        />
+                      ))}
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.subLabel,
+                        auroraFont('bold'),
+                        { color: aurora.muted },
+                      ]}
+                    >
+                      Estado
+                    </Text>
+                    <View style={styles.chipGrid}>
+                      {statusOptions.map((option) => (
+                        <ChoiceChip
+                          key={option.value}
+                          label={option.label}
+                          compact
+                          selected={newInjury.status === option.value}
+                          onPress={() =>
+                            setNewInjury((currentInjury) => ({
+                              ...currentInjury,
+                              status: option.value,
+                            }))
+                          }
+                        />
+                      ))}
+                    </View>
+
+                    <AuroraTextField
+                      accessibilityLabel="Limitaciones"
+                      value={newInjury.limitations}
+                      onChangeText={(value) =>
+                        setNewInjury((currentInjury) => ({ ...currentInjury, limitations: value }))
+                      }
+                      placeholder="Limitaciones"
+                      placeholderTextColor={aurora.faint}
+                      tone="blue"
+                      style={styles.spacedField}
+                    />
+
+                    <View style={styles.twoColumn}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Fecha de diagnóstico: ${formatDateLabel(
+                          newInjury.diagnosis_date,
+                          'sin seleccionar',
+                        )}. Cambiar`}
+                        onPress={() => setDatePickerTarget('diagnosis')}
+                        style={[
+                          styles.smallDateButton,
+                          {
+                            backgroundColor: aurora.surface2,
+                            borderColor: aurora.borderStrong,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="calendar-outline" size={16} color={aurora.tones.blue.ink} />
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.smallDateText,
+                            auroraFont('semibold'),
+                            {
+                              color: newInjury.diagnosis_date ? aurora.text : aurora.faint,
+                            },
+                          ]}
+                        >
+                          {formatDateLabel(newInjury.diagnosis_date, 'Diagnóstico')}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Fecha de recuperación: ${formatDateLabel(
+                          newInjury.recovery_date,
+                          'sin seleccionar',
+                        )}. Cambiar`}
+                        onPress={() => setDatePickerTarget('recovery')}
+                        style={[
+                          styles.smallDateButton,
+                          {
+                            backgroundColor: aurora.surface2,
+                            borderColor: aurora.borderStrong,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="calendar-outline" size={16} color={aurora.tones.blue.ink} />
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.smallDateText,
+                            auroraFont('semibold'),
+                            {
+                              color: newInjury.recovery_date ? aurora.text : aurora.faint,
+                            },
+                          ]}
+                        >
+                          {formatDateLabel(newInjury.recovery_date, 'Recuperación')}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    <AuroraButton
+                      label="Agregar lesión"
+                      icon="add"
+                      variant="soft"
+                      tone="blue"
+                      height={46}
+                      onPress={addInjury}
+                      style={styles.addInjuryButton}
+                    />
+                  </AuroraCard>
+
+                  <AuroraTextField
+                    label="Notas adicionales"
+                    value={notes}
+                    onChangeText={setNotes}
+                    placeholder="Cualquier otro detalle que debamos saber…"
+                    placeholderTextColor={aurora.faint}
+                    multiline
+                    tone="blue"
+                  />
+                </View>
+              ) : null}
+            </Animated.View>
+          </OnboardingStepTransition>
+
+          {stepError ? (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.stepErrorBox,
+                {
+                  backgroundColor: aurora.tones.rose.soft,
+                  borderColor: aurora.tones.rose.line,
+                },
+              ]}
+            >
+              <Ionicons
+                name="alert-circle-outline"
+                size={18}
+                color={aurora.tones.rose.ink}
               />
+              <Text
+                style={[
+                  styles.stepErrorText,
+                  auroraFont('semibold'),
+                  { color: aurora.tones.rose.ink },
+                ]}
+              >
+                {stepError}
+              </Text>
             </View>
           ) : null}
-            </View>
-          </Animated.View>
-        </OnboardingStepTransition>
-
-        {stepError ? (
-          <View style={styles.stepErrorBox}>
-            <Ionicons name="alert-circle-outline" size={18} color={styles.stepErrorText.color} />
-            <Text style={styles.stepErrorText}>{stepError}</Text>
-          </View>
-        ) : null}
-      </ScrollView>
+        </ScrollView>
       </KeyboardAvoidingView>
 
-      <View
-        style={[
-          styles.footer,
-          { paddingBottom: Math.max(insets.bottom + spacing.md, spacing.lg) },
-        ]}
-      >
-        {!canContinue && !isSubmitting && activeStep === 0 ? (
-          <Text style={styles.footerHint}>Selecciona un objetivo para continuar</Text>
-        ) : null}
-        {!canContinue && !isSubmitting && activeStep === 2 ? (
-          <Text style={styles.footerHint}>Completa fecha de nacimiento y sexo</Text>
-        ) : null}
-        {!canContinue && !isSubmitting && activeStep === 3 ? (
-          <Text style={styles.footerHint}>Ingresa peso y altura válidos</Text>
-        ) : null}
-
-        <View style={styles.actions}>
-          {activeStep > 0 ? (
-            <Button
-              title="Atras"
-              onPress={goBack}
-              variant="ghost"
-              size="lg"
-              disabled={isSubmitting}
-              style={styles.backAction}
-            />
+      <AuroraGlass radius={0} style={styles.footerGlass}>
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom + 12, 20) }]}>
+          {!canContinue && !isSubmitting && activeStep === 0 ? (
+            <Text
+              style={[
+                styles.footerHint,
+                auroraFont('bold'),
+                { color: aurora.faint },
+              ]}
+            >
+              Selecciona un objetivo para continuar
+            </Text>
           ) : null}
-          <Button
-            title={activeStep === stepTitles.length - 1 ? 'Completar registro' : 'Siguiente'}
-            onPress={goNext}
-            size="lg"
-            isLoading={isSubmitting}
-            disabled={isSubmitting}
-            fullWidth={activeStep === 0}
-            style={styles.nextAction}
-          />
+          {!canContinue && !isSubmitting && activeStep === 2 ? (
+            <Text
+              style={[
+                styles.footerHint,
+                auroraFont('bold'),
+                { color: aurora.faint },
+              ]}
+            >
+              Completa fecha de nacimiento y sexo
+            </Text>
+          ) : null}
+          {!canContinue && !isSubmitting && activeStep === 3 ? (
+            <Text
+              style={[
+                styles.footerHint,
+                auroraFont('bold'),
+                { color: aurora.faint },
+              ]}
+            >
+              Ingresa peso y altura válidos
+            </Text>
+          ) : null}
+
+          <View style={styles.actions}>
+            {activeStep > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Atrás"
+                onPress={goBack}
+                disabled={isSubmitting}
+                style={({ pressed }) => [
+                  styles.actionBase,
+                  styles.backAction,
+                  {
+                    backgroundColor: aurora.surface,
+                    borderColor: aurora.borderStrong,
+                    opacity: pressed || isSubmitting ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.backLabel,
+                    auroraFont('bold'),
+                    { color: aurora.text },
+                  ]}
+                >
+                  Atrás
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                activeStep === stepTitles.length - 1 ? 'Completar registro' : 'Siguiente'
+              }
+              accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
+              onPress={goNext}
+              disabled={isSubmitting}
+              style={({ pressed }) => [
+                styles.actionBase,
+                styles.nextAction,
+                {
+                  opacity: isSubmitting
+                    ? 0.85
+                    : !canContinue
+                      ? 0.5
+                      : pressed
+                        ? 0.94
+                        : 1,
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={PRIMARY_GRADIENT}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={styles.nextContent}>
+                {isSubmitting ? <ActivityIndicator size="small" color="#ffffff" /> : null}
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.nextLabel,
+                    auroraFont('extrabold'),
+                    { color: '#ffffff' },
+                  ]}
+                >
+                  {activeStep === stepTitles.length - 1 ? 'Completar registro' : 'Siguiente'}
+                </Text>
+                {!isSubmitting ? (
+                  <Ionicons name="arrow-forward" size={18} color="#ffffff" />
+                ) : null}
+              </View>
+            </Pressable>
+          </View>
         </View>
-      </View>
+      </AuroraGlass>
 
       <CalendarDatePickerModal
         visible={datePickerTarget !== null}
@@ -1094,467 +1527,702 @@ export default function OnboardingScreen() {
   );
 }
 
-type OnboardingStyles = ReturnType<typeof createStyles>;
-
-interface PreferenceEditorProps {
+type SelectOptionProps = {
   label: string;
+  selected: boolean;
+  onPress: () => void;
+  height?: number;
+  compact?: boolean;
+  tabular?: boolean;
+  accessibilityLabel?: string;
+};
+
+/** Botón de una sola elección: sexo, severidad y estado comparten esta pastilla Aurora. */
+const SelectOption = ({
+  label,
+  selected,
+  onPress,
+  height = 54,
+  compact = false,
+  tabular = false,
+  accessibilityLabel,
+}: SelectOptionProps) => {
+  const aurora = useAurora();
+  const radius = compact ? 999 : Math.round(height * 0.31);
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.selectOption,
+        compact ? styles.selectOptionCompact : null,
+        {
+          height,
+          borderRadius: radius,
+          backgroundColor: aurora.surface,
+          borderColor: selected ? aurora.tones.blue.tone : aurora.borderStrong,
+          borderWidth: selected ? 0 : 1,
+          opacity: pressed ? 0.92 : 1,
+        },
+      ]}
+    >
+      {selected ? (
+        <LinearGradient
+          colors={aurora.tones.blue.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
+        />
+      ) : null}
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.selectLabel,
+          auroraFont(selected ? 'extrabold' : 'bold'),
+          tabular ? styles.tabular : null,
+          {
+            color: selected ? aurora.onTone : aurora.text,
+            fontSize: compact ? 13 : 15,
+          },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
+
+type ChoiceChipProps = {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  compact?: boolean;
+};
+
+/** Chip multiselección: relleno degradado azul cuando está activo. */
+const ChoiceChip = ({ label, selected, onPress, compact = false }: ChoiceChipProps) => {
+  const aurora = useAurora();
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.choiceChip,
+        compact ? styles.choiceChipCompact : null,
+        {
+          backgroundColor: aurora.surface,
+          borderColor: selected ? aurora.tones.blue.tone : aurora.borderStrong,
+          borderWidth: selected ? 0 : 1,
+          opacity: pressed ? 0.92 : 1,
+        },
+      ]}
+    >
+      {selected ? (
+        <LinearGradient
+          colors={aurora.tones.blue.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      {selected ? <Ionicons name="checkmark" size={14} color={aurora.onTone} /> : null}
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.choiceChipText,
+          auroraFont(selected ? 'extrabold' : 'bold'),
+          { color: selected ? aurora.onTone : aurora.text },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
+
+type MetricCardProps = {
+  label: string;
+  unit: string;
+  value: string;
+  placeholder: string;
+  onChange: (value: string) => void;
+};
+
+/** Tarjeta de peso o altura con el número grande y la unidad al lado. */
+const MetricCard = ({ label, unit, value, placeholder, onChange }: MetricCardProps) => {
+  const aurora = useAurora();
+
+  return (
+    <View
+      style={[
+        styles.metricCard,
+        { backgroundColor: aurora.surface, borderColor: aurora.border, boxShadow: aurora.shadow },
+      ]}
+    >
+      <Text
+        style={[styles.metricLabel, auroraFont('bold'), { color: aurora.text }]}
+      >
+        {label}
+      </Text>
+      <View
+        style={[
+          styles.metricInputRow,
+          { backgroundColor: aurora.surface2, borderColor: aurora.borderStrong },
+        ]}
+      >
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          keyboardType="decimal-pad"
+          placeholder={placeholder}
+          placeholderTextColor={aurora.faint}
+          accessibilityLabel={`${label} (${unit})`}
+          selectionColor={aurora.tones.blue.tone}
+          style={[styles.metricInput, auroraFont('extrabold'), { color: aurora.text }]}
+        />
+        <Text
+          style={[styles.metricUnit, auroraFont('bold'), { color: aurora.faint }]}
+        >
+          {unit}
+        </Text>
+      </View>
+    </View>
+  );
+};
+
+type PreferenceCardProps = {
+  title: string;
+  tone: AuroraTone;
   value: string;
   onChange: (value: string) => void;
   onAdd: () => void;
   items: string[];
   onRemove: (item: string) => void;
-  positive?: boolean;
-  styles: OnboardingStyles;
-}
+};
 
-const PreferenceEditor: React.FC<PreferenceEditorProps> = ({
-  label,
+/** Sección de alimentos: chips con su quitar y un campo para agregar uno nuevo. */
+const PreferenceCard = ({
+  title,
+  tone,
   value,
   onChange,
   onAdd,
   items,
   onRemove,
-  positive = false,
-  styles,
-}) => (
-  <View style={styles.preferenceBlock}>
-    <Text style={styles.fieldLabel}>{label}</Text>
-    <View style={styles.preferenceInputRow}>
-      <TextInput
-        value={value}
-        onChangeText={onChange}
-        placeholder="Agregar alimento"
-        placeholderTextColor={styles.searchPlaceholder.color}
-        style={[styles.textField, styles.preferenceInput]}
-        onSubmitEditing={onAdd}
-        returnKeyType="done"
-      />
-      <Pressable onPress={onAdd} style={styles.preferenceAddButton}>
-        <Ionicons name="add" size={22} color="#ffffff" />
-      </Pressable>
-    </View>
-    <View style={styles.chipGrid}>
-      {items.map((item) => (
-        <Pressable
-          key={item}
-          onPress={() => onRemove(item)}
-          style={[styles.preferenceChip, positive ? styles.preferenceChipPositive : null]}
-        >
-          <Text style={styles.preferenceChipText}>{item}</Text>
-          <Ionicons name="close" size={14} color={styles.preferenceChipText.color} />
-        </Pressable>
-      ))}
-    </View>
-  </View>
-);
+}: PreferenceCardProps) => {
+  const aurora = useAurora();
+  const colors = aurora.tones[tone];
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: theme.colors.background,
-    },
-    header: {
-      paddingHorizontal: spacing.lg,
-      paddingBottom: spacing.md,
-      backgroundColor: theme.colors.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.colors.border,
-    },
-    headerTop: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-    },
-    headerCopy: {
-      flex: 1,
-    },
-    stepLabel: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.textMuted,
-      textTransform: 'uppercase',
-    },
-    stepHint: {
-      fontSize: fontSize.xs,
-      lineHeight: 17,
-      color: theme.colors.textMuted,
-    },
-    exitButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      borderRadius: borderRadius.full,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    exitText: {
-      color: theme.colors.textMuted,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-    },
-    scroll: {
-      flex: 1,
-    },
-    keyboardAvoiding: {
-      flex: 1,
-    },
-    content: {
-      flexGrow: 1,
-      padding: spacing.lg,
-      justifyContent: 'center',
-    },
-    card: {
-      borderRadius: borderRadius.xl,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      padding: spacing.lg,
-    },
-    cardTitle: {
-      fontSize: fontSize.xl,
-      fontWeight: '800',
-      color: theme.colors.textPrimary,
-    },
-    cardSubtitle: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.lg,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textMuted,
-    },
-    goalDescription: {
-      marginTop: spacing.md,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-      fontStyle: 'italic',
-    },
-    chipGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    choiceChip: {
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-    },
-    smallChoiceChip: {
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    choiceChipSelected: {
-      borderColor: brandColors.sky,
-      backgroundColor: brandColors.sky,
-    },
-    choiceChipText: {
-      color: theme.colors.textSecondary,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-    },
-    choiceChipTextSelected: {
-      color: '#ffffff',
-    },
-    searchBox: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.inputBorder,
-      backgroundColor: theme.colors.inputBackground,
-      paddingHorizontal: spacing.md,
-      marginBottom: spacing.md,
-    },
-    searchIcon: {
-      color: theme.colors.iconMuted,
-    },
-    searchPlaceholder: {
-      color: theme.colors.textMuted,
-    },
-    searchInput: {
-      flex: 1,
-      color: theme.colors.textPrimary,
-      fontSize: fontSize.base,
-      paddingVertical: spacing.md,
-    },
-    emptyText: {
-      textAlign: 'center',
-      color: theme.colors.textMuted,
-      marginTop: spacing.lg,
-    },
-    fieldLabel: {
-      marginBottom: spacing.xs,
-      color: theme.colors.textSecondary,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-    },
-    dateButton: {
-      minHeight: 52,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.inputBorder,
-      backgroundColor: theme.colors.inputBackground,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      marginBottom: spacing.lg,
-    },
-    dateButtonText: {
-      flex: 1,
-      color: theme.colors.textPrimary,
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      textTransform: 'capitalize',
-    },
-    datePlaceholder: {
-      flex: 1,
-      color: theme.colors.textMuted,
-      fontSize: fontSize.base,
-      fontWeight: '600',
-    },
-    segmentRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    segmentButton: {
-      flex: 1,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingVertical: spacing.md,
-      alignItems: 'center',
-    },
-    segmentButtonSelected: {
-      borderColor: brandColors.sky,
-      backgroundColor: brandColors.sky,
-    },
-    segmentText: {
-      color: theme.colors.textSecondary,
-      fontSize: fontSize.sm,
-      fontWeight: '800',
-    },
-    segmentTextSelected: {
-      color: '#ffffff',
-    },
-    twoColumn: {
-      flexDirection: 'row',
-      gap: spacing.md,
-    },
-    metricField: {
-      flex: 1,
-    },
-    textField: {
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.inputBorder,
-      backgroundColor: theme.colors.inputBackground,
-      color: theme.colors.textPrimary,
-      fontSize: fontSize.base,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      marginBottom: spacing.md,
-    },
-    multilineField: {
-      minHeight: 96,
-      textAlignVertical: 'top',
-    },
-    preferenceBlock: {
-      marginBottom: spacing.lg,
-    },
-    preferenceInputRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    preferenceInput: {
-      flex: 1,
-      marginBottom: 0,
-    },
-    preferenceAddButton: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: brandColors.sky,
-    },
-    preferenceChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      borderRadius: borderRadius.full,
-      backgroundColor: `${theme.colors.error}14`,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    preferenceChipPositive: {
-      backgroundColor: `${theme.colors.success}14`,
-    },
-    preferenceChipText: {
-      color: theme.colors.textSecondary,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-    },
-    injuryBox: {
-      borderRadius: borderRadius.xl,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-      padding: spacing.md,
-      marginBottom: spacing.lg,
-    },
-    sectionTitle: {
-      color: theme.colors.textPrimary,
-      fontSize: fontSize.base,
-      fontWeight: '800',
-      marginBottom: spacing.md,
-    },
-    severityRow: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-    },
-    severityButton: {
-      width: 42,
-      height: 42,
-      borderRadius: 21,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    severityButtonSelected: {
-      borderColor: brandColors.sky,
-      backgroundColor: brandColors.sky,
-    },
-    severityText: {
-      color: theme.colors.textSecondary,
-      fontWeight: '800',
-    },
-    severityTextSelected: {
-      color: '#ffffff',
-    },
-    addInjuryButton: {
-      marginBottom: spacing.md,
-    },
-    injuryItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-      padding: spacing.md,
-      marginBottom: spacing.sm,
-    },
-    injuryItemCopy: {
-      flex: 1,
-    },
-    injuryItemTitle: {
-      color: theme.colors.textPrimary,
-      fontSize: fontSize.sm,
-      fontWeight: '800',
-    },
-    injuryItemSubtitle: {
-      marginTop: 2,
-      color: theme.colors.textMuted,
-      fontSize: fontSize.xs,
-    },
-    removeButton: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: `${theme.colors.error}12`,
-    },
-    removeButtonText: {
-      color: theme.colors.error,
-    },
-    stepErrorBox: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: spacing.sm,
-      borderRadius: borderRadius.lg,
-      backgroundColor: `${theme.colors.error}12`,
-      borderWidth: 1,
-      borderColor: `${theme.colors.error}35`,
-      padding: spacing.md,
-      marginTop: spacing.md,
-    },
-    stepErrorText: {
-      flex: 1,
-      color: theme.colors.error,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-    },
-    footer: {
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.md,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    footerHint: {
-      marginBottom: spacing.sm,
-      textAlign: 'center',
-      color: theme.colors.textMuted,
-      fontSize: fontSize.xs,
-      fontWeight: '600',
-    },
-    actions: {
-      flexDirection: 'row',
-      alignItems: 'stretch',
-      gap: spacing.md,
-    },
-    backAction: {
-      flexShrink: 0,
-      minWidth: 108,
-    },
-    nextAction: {
-      flex: 1,
-      minWidth: 0,
-    },
-    centeredState: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing.xl,
-      backgroundColor: theme.colors.background,
-    },
-    centeredTitle: {
-      marginTop: spacing.md,
-      color: theme.colors.textPrimary,
-      fontSize: fontSize.lg,
-      fontWeight: '800',
-      textAlign: 'center',
-    },
-    centeredError: {
-      marginTop: spacing.sm,
-      color: theme.colors.error,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      textAlign: 'center',
-    },
-    retryButton: {
-      marginTop: spacing.lg,
-      alignSelf: 'stretch',
-    },
-  });
+  return (
+    <AuroraCard padding={16} radius={22}>
+      <View style={styles.preferenceHead}>
+        <View style={[styles.preferenceDot, { backgroundColor: colors.tone }]} />
+        <Text
+          style={[
+            styles.preferenceTitle,
+            auroraFont('extrabold'),
+            { color: aurora.text },
+          ]}
+        >
+          {title}
+        </Text>
+      </View>
+
+      {items.length > 0 ? (
+        <View style={styles.chipGridSpaced}>
+          {items.map((item) => (
+            <Pressable
+              key={item}
+              accessibilityRole="button"
+              accessibilityLabel={`Quitar ${item}`}
+              onPress={() => onRemove(item)}
+              style={[styles.preferenceChip, { backgroundColor: colors.soft }]}
+            >
+              <Text
+                style={[
+                  styles.preferenceChipText,
+                  auroraFont('bold'),
+                  { color: colors.ink },
+                ]}
+              >
+                {item}
+              </Text>
+              <Ionicons name="close" size={13} color={colors.ink} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      <View
+        style={[
+          styles.preferenceInputRow,
+          { backgroundColor: aurora.surface2, borderColor: aurora.borderStrong },
+        ]}
+      >
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          onSubmitEditing={onAdd}
+          returnKeyType="done"
+          placeholder="Agregar alimento"
+          placeholderTextColor={aurora.faint}
+          accessibilityLabel={title}
+          selectionColor={aurora.tones.blue.tone}
+          style={[styles.preferenceInput, auroraFont('medium'), { color: aurora.text }]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Agregar"
+          onPress={onAdd}
+          style={({ pressed }) => [
+            styles.preferenceAdd,
+            { opacity: pressed ? 0.9 : 1 },
+          ]}
+        >
+          <LinearGradient
+            colors={aurora.tones.blue.gradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <Ionicons name="add" size={16} color={aurora.onTone} />
+        </Pressable>
+      </View>
+    </AuroraCard>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  stepLabel: {
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+  exitButton: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 13,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exitText: {
+    fontSize: 13.5,
+  },
+  progressSegments: {
+    flexDirection: 'row',
+    gap: 5,
+    marginTop: 10,
+  },
+  progressSegment: {
+    flex: 1,
+    height: 6,
+    borderRadius: 3,
+  },
+  stepTitle: {
+    marginTop: 16,
+    lineHeight: 31,
+    letterSpacing: -0.6,
+  },
+  stepHint: {
+    marginTop: 6,
+    lineHeight: 20,
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    paddingTop: 4,
+    paddingBottom: 24,
+  },
+  stepStack: {
+    gap: 14,
+  },
+  goalCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 14,
+    borderRadius: 22,
+  },
+  goalCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  goalName: {
+    fontSize: 15.5,
+    lineHeight: 20,
+  },
+  goalDescription: {
+    marginTop: 2,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  radio: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  radioFill: {
+    borderRadius: 12,
+  },
+  searchBox: {
+    height: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    height: '100%',
+    fontSize: 15,
+  },
+  helperText: {
+    marginTop: 12,
+    marginHorizontal: 4,
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  helperTextSpaced: {
+    marginTop: 8,
+    marginHorizontal: 4,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  chipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  chipGridSpaced: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  fieldLabel: {
+    marginBottom: 8,
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  subLabel: {
+    marginTop: 12,
+    marginBottom: 6,
+    fontSize: 12.5,
+    lineHeight: 16,
+  },
+  stepNote: {
+    marginHorizontal: 2,
+    marginBottom: -4,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  dateCard: {
+    minHeight: 70,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  dateCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dateValue: {
+    fontSize: 16,
+    lineHeight: 21,
+  },
+  dateCaption: {
+    marginTop: 2,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  twoColumn: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  selectOption: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  selectOptionCompact: {
+    flex: 0,
+    paddingHorizontal: 13,
+  },
+  selectLabel: {
+    textAlign: 'center',
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
+  },
+  measureHint: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 13,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  severityRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  smallDateButton: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  smallDateText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13,
+  },
+  addInjuryButton: {
+    marginTop: 14,
+  },
+  spacedField: {
+    marginTop: 12,
+  },
+  injuryCallout: {
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    marginBottom: 12,
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  removeInjury: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  choiceChipCompact: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  choiceChipText: {
+    fontSize: 13.5,
+    lineHeight: 18,
+  },
+  metricCard: {
+    flex: 1,
+    minWidth: 0,
+    padding: 16,
+    borderRadius: 22,
+    borderWidth: 1,
+  },
+  metricLabel: {
+    fontSize: 13,
+    lineHeight: 17,
+  },
+  metricInputRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  metricInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 30,
+    lineHeight: 35,
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  metricUnit: {
+    fontSize: 14,
+  },
+  preferenceHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  preferenceDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 3,
+  },
+  preferenceTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  preferenceChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+  },
+  preferenceChipText: {
+    fontSize: 13.5,
+  },
+  preferenceInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 46,
+    marginTop: 12,
+    paddingLeft: 14,
+    paddingRight: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  preferenceInput: {
+    flex: 1,
+    minWidth: 0,
+    height: '100%',
+    fontSize: 14.5,
+  },
+  preferenceAdd: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  stepErrorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  stepErrorText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  footerGlass: {
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  footerHint: {
+    marginBottom: 10,
+    textAlign: 'center',
+    fontSize: 12.5,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  actionBase: {
+    height: 56,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  backAction: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+  },
+  backLabel: {
+    fontSize: 15,
+  },
+  nextAction: {
+    flex: 1.6,
+    minWidth: 0,
+  },
+  nextContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  nextLabel: {
+    fontSize: 16,
+  },
+  centeredState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  centeredTitle: {
+    marginTop: 16,
+    fontSize: 19,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  centeredError: {
+    marginTop: 8,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 24,
+    alignSelf: 'stretch',
+  },
+});
