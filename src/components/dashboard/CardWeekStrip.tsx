@@ -72,7 +72,7 @@ type CardWeekStripProps = {
 
 /**
  * The week inside the today card: one column per day on the navy surface, with the selected
- * day held by a leaning glass capsule that slides (and leans further) when the day changes.
+ * day held by a glass capsule that slides (stretching on the way) when the day changes.
  */
 export const CardWeekStrip = ({
   days,

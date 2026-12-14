@@ -208,7 +208,7 @@ const ProgressBar = ({ ratio }: { ratio: number }) => {
   );
 };
 
-/** The day of the session on the leaning capsule of the week strips: weekday above, number below. */
+/** The day of the session on the capsule of the week strips: weekday above, number below. */
 const DateCapsule = ({ date }: { date: string | Date }) => {
   const aurora = useAurora();
   const blue = aurora.tones.blue;

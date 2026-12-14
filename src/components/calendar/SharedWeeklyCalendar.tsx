@@ -3,7 +3,7 @@ import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native
 import { SlantedCapsule, getSlantedCapsuleBox } from '../aurora';
 import { brandColors, fontSize } from '../../constants/colors';
 import { useThemedStyles, type AppTheme } from '../../theme';
-import { AURORA_SIGNATURE_ANGLE, auroraFont } from '../../theme/aurora';
+import { WEEK_CAPSULE_ANGLE, auroraFont } from '../../theme/aurora';
 import { clamp } from '../../utils/math';
 
 const HERO_GEOMETRY = Object.freeze({
@@ -89,8 +89,8 @@ type HeroCapsuleMetrics = {
   shiftCircle: number;
 };
 
-// The selected day is a capsule leaning at the brand's 14°, the same angle as the today
-// card's chamfer. Its content stays upright and is shifted along the lean instead.
+// The selected day sits in the week strips' capsule (upright now, see WEEK_CAPSULE_ANGLE).
+// Were it to lean, its content would stay upright and shift along the lean instead.
 // Drawn in SVG: Android ignores skewX on views, so a skewed view would stand upright there.
 const HeroCapsule: React.FC<{ slotWidth: number; capsule: HeroCapsuleMetrics; offset: number }> = ({
   slotWidth,
@@ -329,7 +329,7 @@ export const SharedWeeklyCalendar: React.FC<SharedWeeklyCalendarProps> = ({
     const bottom = Math.min(metrics.shapeSize, metrics.circleCenterY + metrics.circleRadius + 6);
     const height = Math.max(0, bottom - top);
     const centerY = top + height / 2;
-    const slope = Math.tan((AURORA_SIGNATURE_ANGLE * Math.PI) / 180);
+    const slope = Math.tan((WEEK_CAPSULE_ANGLE * Math.PI) / 180);
     // Each line moves to the capsule's centre at its own height: up is left, down is right.
     const shiftAt = (y: number) => (y - centerY) * slope;
     return {
