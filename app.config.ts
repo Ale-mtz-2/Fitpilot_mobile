@@ -11,6 +11,9 @@ type PublicExtra = {
   accountDeletionUrl?: string;
 };
 
+// EAS project of the app; OTA updates are served from its EAS Update URL.
+const EAS_PROJECT_ID = '976b1686-1a7c-4a3e-ad91-d73485307973';
+
 const resolveRequiredUrl = (
   envValue: string | undefined,
   configValue: string | undefined,
@@ -87,6 +90,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       backgroundColor: '#060c18',
     },
     assetBundlePatterns: ['**/*'],
+    // OTA updates (EAS Update). The runtime is a fingerprint of the native code, so an update
+    // only reaches builds whose native side matches it; any native change needs a new build.
+    // ios/ and android/ are committed: keep Expo.plist and AndroidManifest.xml in step with this.
+    runtimeVersion: { policy: 'fingerprint' },
+    updates: {
+      url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+      checkAutomatically: 'ON_LOAD',
+      fallbackToCacheTimeout: 0,
+    },
     ios: {
       supportsTablet: false,
       bundleIdentifier: 'com.fitpilot.mobile',
