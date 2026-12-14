@@ -3,23 +3,18 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import {
   Alert,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  Button,
-  Card,
   ChartSkeleton,
   FloatingButton,
-  LoadingSpinner,
   ListItemSkeleton,
   ProfileShortcutButton,
   StatCardSkeleton,
@@ -29,7 +24,15 @@ import {
   GlucoseDetailModal,
   GlucoseFormModal,
 } from '../../src/components/health-metrics';
-import { AuroraBackdrop, AuroraSegmented } from '../../src/components/aurora';
+import {
+  AuroraBackdrop,
+  AuroraButton,
+  AuroraCard,
+  AuroraSegmented,
+  IconBadge,
+} from '../../src/components/aurora';
+import { MeasurementBodyPanel } from '../../src/components/measurements/MeasurementBodyPanel';
+import { MeasurementGlucosePanel } from '../../src/components/measurements/MeasurementGlucosePanel';
 import { MeasurementOverview } from '../../src/components/measurements/MeasurementOverview';
 import { auroraFont, auroraType, getAuroraTokens, useAurora } from '../../src/theme/aurora';
 import { ConnectedHealthFeedbackDetail } from '../../src/components/connected-health';
@@ -40,17 +43,13 @@ import {
 } from '../../src/components/measurements';
 import {
   CALCULATION_METADATA,
-  getMeasurementProgressMetricConfig,
   type MeasurementProgressMetricKey,
   PERIMETER_CARD_FIELDS,
   RECENT_CALCULATION_CODES,
   SUMMARY_METRICS,
 } from '../../src/constants/measurements';
-import { GLUCOSE_CONTEXT_LABELS } from '../../src/constants/healthMetrics';
 import {
-  borderRadius,
   fontSize,
-  shadows,
   spacing,
 } from '../../src/constants/colors';
 import {
@@ -71,7 +70,7 @@ import {
   type MeasurementPreference,
   useMeasurementPreferenceStore,
 } from '../../src/store/measurementPreferenceStore';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme';
+import { useThemedStyles, type AppTheme } from '../../src/theme';
 import type {
   ApiError,
   CreateOwnMeasurementPayload,
@@ -80,7 +79,6 @@ import type {
   MeasurementPagination,
 } from '../../src/types';
 import {
-  formatGlucoseRecordedAt,
   hasAdditionalHealthMetrics,
 } from '../../src/utils/healthMetrics';
 import { hapticError, hapticSuccess } from '../../src/utils/haptics';
@@ -90,7 +88,6 @@ import {
   calculateMeasurementChange,
   describeMeasurementAge,
   findPreviousMeasurementWithValue,
-  formatMeasurementDate,
   formatMeasurementNumber,
   getMeasurementDisplayDate,
   getWeightChangePreference,
@@ -144,35 +141,6 @@ const CREATE_ACTIONS = [
   icon: keyof typeof Ionicons.glyphMap;
 }[];
 
-const getChangeAppearance = (
-  change: number | null,
-  preference: MeasurementChangePreference,
-  theme: AppTheme,
-) => {
-  if (change === null || change === 0) {
-    return {
-      icon: 'remove-outline' as const,
-      color: theme.colors.iconMuted,
-    };
-  }
-
-  const isPositive = change > 0;
-  const icon = isPositive
-    ? ('arrow-up-outline' as const)
-    : ('arrow-down-outline' as const);
-
-  if (preference === 'neutral') {
-    return { icon, color: theme.colors.primary };
-  }
-
-  const isGoodChange = preference === 'decrease' ? !isPositive : isPositive;
-
-  return {
-    icon,
-    color: isGoodChange ? theme.colors.success : theme.colors.warning,
-  };
-};
-
 /** "grasa corporal, masa muscular y grasa visceral" */
 const formatSpanishList = (items: string[]) =>
   items.length <= 1
@@ -183,7 +151,6 @@ export default function MeasurementsScreen() {
   const { width, height } = useWindowDimensions();
   const horizontalPadding = getPrimaryScreenHorizontalPadding(width, height);
   const isFocused = useIsFocused();
-  const { theme } = useAppTheme();
   const aurora = useAurora();
   const styles = useThemedStyles(createStyles);
   const scrollViewRef = useRef<ScrollView>(null);
@@ -477,11 +444,6 @@ export default function MeasurementsScreen() {
   }, [latestMeasurementDetail]);
 
   const summaryGlucoseRecord = latestGlucoseRecord;
-  const summaryGlucoseContextLabel = summaryGlucoseRecord?.glucose_context
-    ? GLUCOSE_CONTEXT_LABELS[summaryGlucoseRecord.glucose_context]
-    : null;
-  const summaryGlucoseIsMixed = hasAdditionalHealthMetrics(summaryGlucoseRecord);
-
   const getDisplayMeasurement = useCallback(
     (value: unknown, unit?: string | null, decimals = 1) => {
       const numericValue = parseMeasurementNumber(value);
@@ -509,34 +471,6 @@ export default function MeasurementsScreen() {
     },
     [measurementPreference],
   );
-
-  // Cambio contra la medición anterior con la fecha de esa medición ("↓ 15 kg vs. 10 abr"):
-  // sin referencia no se sabía si el cambio era de una semana o de medio año.
-  const renderMetricChange = (metric: (typeof summaryMetrics)[number]) => {
-    if (metric.change === null) {
-      return <Text style={styles.noChangeText}>Sin comparativo previo</Text>;
-    }
-
-    const appearance = getChangeAppearance(metric.change, metric.changePreference, theme);
-    const displayChange = getDisplayMeasurement(Math.abs(metric.change), metric.unit, 2);
-
-    return (
-      <View style={styles.changeRow}>
-        <View style={[styles.changeBadge, { backgroundColor: `${appearance.color}15` }]}>
-          <Ionicons name={appearance.icon} size={12} color={appearance.color} />
-          <Text style={[styles.changeText, { color: appearance.color }]}>
-            {displayChange.value}
-            {displayChange.unit ? ` ${displayChange.unit}` : ''}
-          </Text>
-        </View>
-        {metric.previousDate ? (
-          <Text style={styles.changeReference}>
-            vs. {formatMeasurementDate(metric.previousDate, 'short')}
-          </Text>
-        ) : null}
-      </View>
-    );
-  };
 
   const closeMeasurementDetail = useCallback(() => {
     setIsDetailVisible(false);
@@ -817,26 +751,37 @@ export default function MeasurementsScreen() {
   }, [confirmDeleteGlucose, selectedGlucoseRecord]);
 
   const measurementErrorCard = error ? (
-    <Card style={styles.errorCard}>
+    <AuroraCard radius={24} style={styles.errorCard}>
       <Text style={styles.errorTitle}>No fue posible cargar tus medidas</Text>
       <Text style={styles.errorText}>{error}</Text>
-      <Button title="Reintentar" onPress={() => void loadMeasurements()} />
-    </Card>
+      <AuroraButton
+        label="Reintentar"
+        icon="refresh"
+        variant="soft"
+        tone="violet"
+        height={46}
+        onPress={() => void loadMeasurements()}
+      />
+    </AuroraCard>
   ) : null;
 
   const glucoseErrorCard = glucoseHistoryError ? (
-    <Card style={styles.errorCard}>
+    <AuroraCard radius={24} style={styles.errorCard}>
       <Text style={styles.errorTitle}>No fue posible cargar tus glucosas</Text>
       <Text style={styles.errorText}>{glucoseHistoryError}</Text>
-      <Button
-        title="Reintentar"
+      <AuroraButton
+        label="Reintentar"
+        icon="refresh"
+        variant="soft"
+        tone="violet"
+        height={46}
         onPress={() =>
           void (hasLoadedGlucoseHistory
             ? refreshGlucoseData()
             : ensureGlucoseHistoryLoaded())
         }
       />
-    </Card>
+    </AuroraCard>
   ) : null;
 
   if (isLoading) {
@@ -953,12 +898,8 @@ export default function MeasurementsScreen() {
               {measurementErrorCard}
 
               {!error && !latestMeasurement ? (
-                <Card style={styles.emptyCard}>
-                  <Ionicons
-                    name="analytics-outline"
-                    size={44}
-                    color={theme.colors.iconMuted}
-                  />
+                <AuroraCard elevated radius={28} padding={24} style={styles.emptyCard}>
+                  <IconBadge icon="analytics-outline" tone="violet" size={64} />
                   <Text style={styles.emptyTitle}>
                     Todavía no tienes mediciones registradas
                   </Text>
@@ -966,362 +907,37 @@ export default function MeasurementsScreen() {
                     Captura tu primer registro para empezar a ver peso,
                     composición y perímetros.
                   </Text>
-                  <Button
-                    title="Registrar mi primera medición"
+                  <AuroraButton
+                    label="Registrar mi primera medición"
+                    icon="add"
+                    tone="violet"
+                    height={50}
                     onPress={openCreateMeasurementForm}
-                    icon={<Ionicons name="add-outline" size={18} color="#ffffff" />}
+                    style={styles.emptyButton}
                   />
-                </Card>
+                </AuroraCard>
               ) : null}
 
               {latestMeasurement ? (
-                <>
-                  <Text
-                    style={[
-                      styles.bodyMeta,
-                      latestMeasurementAge?.isStale ? styles.overviewMetaStale : null,
-                    ]}
-                  >
-                    Última medición:{' '}
-                    {latestMeasurementAge ? `${latestMeasurementAge.label} · ` : ''}
-                    {formatMeasurementDate(
-                      getMeasurementDisplayDate(latestMeasurement),
-                      'long',
-                    )}
-                  </Text>
-
-                  <View style={styles.mainStatsContainer}>
-                    {visibleSummaryMetrics.map((metric, index) => {
-                      const progressConfig = getMeasurementProgressMetricConfig(metric.key);
-                      const displayValue = getDisplayMeasurement(
-                        metric.value,
-                        metric.unit,
-                        1,
-                      );
-
-                      const content = (
-                        <>
-                          <View style={styles.summaryCardHeader}>
-                            <View style={styles.summaryIcon}>
-                              <Ionicons
-                                name={metric.icon as keyof typeof Ionicons.glyphMap}
-                                size={20}
-                                color={theme.colors.primary}
-                              />
-                            </View>
-                            {progressConfig ? (
-                              <View style={styles.metricActionPill}>
-                                <Ionicons
-                                  name="analytics-outline"
-                                  size={12}
-                                  color={theme.colors.primary}
-                                />
-                                <Text style={styles.metricActionText}>Ver gráfica</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          <Text style={styles.summaryLabel}>{metric.label}</Text>
-                          <Text style={styles.summaryValue}>
-                            {displayValue.value}
-                            {displayValue.unit ? (
-                              <Text style={styles.summaryUnit}>
-                                {' '}
-                                {displayValue.unit}
-                              </Text>
-                            ) : null}
-                          </Text>
-                          {renderMetricChange(metric)}
-                          {progressConfig ? (
-                            <Text style={styles.summaryHelperText}>
-                              Toca para ver el progreso completo.
-                            </Text>
-                          ) : null}
-                        </>
-                      );
-
-                      if (!progressConfig) {
-                        return (
-                          <View
-                            key={metric.key}
-                            style={[
-                              styles.summaryCard,
-                              index === 0 ? styles.summaryCardLarge : null,
-                            ]}
-                          >
-                            {content}
-                          </View>
-                        );
-                      }
-
-                      return (
-                        <TouchableOpacity
-                          key={metric.key}
-                          style={[
-                            styles.summaryCard,
-                            index === 0 ? styles.summaryCardLarge : null,
-                            styles.metricCardInteractive,
-                          ]}
-                          activeOpacity={0.92}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Ver progreso de ${metric.label.toLowerCase()}`}
-                          onPress={() => handleOpenMeasurementProgress(progressConfig.key)}
-                        >
-                          {content}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {missingSummaryMetricsLabel ? (
-                    <Text style={styles.missingMetricsText}>
-                      Tu última medición no incluye {missingSummaryMetricsLabel}.
-                    </Text>
-                  ) : null}
-
-                  {latestMeasurementDetail && recentCalculations.length > 0 ? (
-                    <Card style={styles.sectionCard}>
-                      <View style={styles.sectionHeader}>
-                        <View style={styles.sectionHeaderContent}>
-                          <Text style={styles.sectionTitle}>Indicadores calculados</Text>
-                          <Text style={styles.sectionDescription}>
-                            Resumen derivado del registro más reciente.
-                          </Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.sectionHeaderAction}
-                          onPress={() => void openMeasurementDetail(latestMeasurement.id)}
-                        >
-                          <Text style={styles.sectionLink}>Ver detalle</Text>
-                        </TouchableOpacity>
-                      </View>
-                      <View style={styles.calculationGrid}>
-                        {recentCalculations.map((calculation) => {
-                          const progressConfig = getMeasurementProgressMetricConfig(
-                            calculation.code,
-                          );
-                          const displayValue = getDisplayMeasurement(
-                            calculation.value,
-                            calculation.unit,
-                            calculation.unit ? 2 : 3,
-                          );
-
-                          const content = (
-                            <>
-                              <View style={styles.metricChipHeader}>
-                                <Text style={styles.calculationChipLabel}>
-                                  {calculation.label}
-                                </Text>
-                                {progressConfig ? (
-                                  <View style={styles.metricActionPill}>
-                                    <Ionicons
-                                      name="analytics-outline"
-                                      size={12}
-                                      color={theme.colors.primary}
-                                    />
-                                    <Text style={styles.metricActionText}>
-                                      Ver gráfica
-                                    </Text>
-                                  </View>
-                                ) : null}
-                              </View>
-                              <Text style={styles.calculationChipValue}>
-                                {displayValue.value}
-                                {displayValue.unit ? (
-                                  <Text style={styles.calculationChipUnit}>
-                                    {' '}
-                                    {displayValue.unit}
-                                  </Text>
-                                ) : null}
-                              </Text>
-                            </>
-                          );
-
-                          if (!progressConfig) {
-                            return (
-                              <View key={calculation.code} style={styles.calculationChip}>
-                                {content}
-                              </View>
-                            );
-                          }
-
-                          return (
-                            <TouchableOpacity
-                              key={calculation.code}
-                              style={[styles.calculationChip, styles.metricCardInteractive]}
-                              activeOpacity={0.9}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Ver progreso de ${calculation.label.toLowerCase()}`}
-                              onPress={() =>
-                                handleOpenMeasurementProgress(progressConfig.key)
-                              }
-                            >
-                              {content}
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                      {/* El estado interno del cálculo ("completed") no le decía nada al
-                          usuario; solo merece una línea si hay advertencias que revisar. */}
-                      {latestMeasurementDetail.warnings.length > 0 ? (
-                        <View style={styles.analysisMeta}>
-                          <Text style={styles.analysisMetaText}>
-                            {latestMeasurementDetail.warnings.length === 1
-                              ? '1 advertencia en este cálculo. Revisa el detalle.'
-                              : `${latestMeasurementDetail.warnings.length} advertencias en este cálculo. Revisa el detalle.`}
-                          </Text>
-                        </View>
-                      ) : null}
-                    </Card>
-                  ) : null}
-
-                  {perimeterCards.length > 0 ? (
-                    <Card style={styles.sectionCard}>
-                      <Text style={styles.sectionTitle}>Perímetros corporales</Text>
-                      <Text style={styles.sectionDescription}>
-                        Se muestran únicamente las medidas disponibles del último registro.
-                      </Text>
-                      <View style={styles.perimeterGrid}>
-                        {perimeterCards.map((field) => {
-                          const progressConfig = getMeasurementProgressMetricConfig(field.key);
-                          const displayValue = getDisplayMeasurement(field.value, field.unit, 1);
-
-                          return (
-                            <TouchableOpacity
-                              key={field.key}
-                              style={[styles.perimeterCard, styles.metricCardInteractive]}
-                              activeOpacity={0.9}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Ver progreso de ${field.label.toLowerCase()}`}
-                              onPress={() =>
-                                progressConfig &&
-                                handleOpenMeasurementProgress(progressConfig.key)
-                              }
-                            >
-                              <View style={styles.metricChipHeader}>
-                                <Ionicons
-                                  name={
-                                    (field.icon ?? 'body-outline') as keyof typeof Ionicons.glyphMap
-                                  }
-                                  size={18}
-                                  color={theme.colors.iconMuted}
-                                />
-                                <View style={styles.metricActionPill}>
-                                  <Ionicons
-                                    name="analytics-outline"
-                                    size={12}
-                                    color={theme.colors.primary}
-                                  />
-                                  <Text style={styles.metricActionText}>Ver gráfica</Text>
-                                </View>
-                              </View>
-                              <Text style={styles.perimeterLabel}>{field.label}</Text>
-                              <Text style={styles.perimeterValue}>
-                                {displayValue.value}
-                                {displayValue.unit ? (
-                                  <Text style={styles.perimeterUnit}>
-                                    {' '}
-                                    {displayValue.unit}
-                                  </Text>
-                                ) : null}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    </Card>
-                  ) : null}
-
-                  <Card style={styles.sectionCard}>
-                    <View style={styles.sectionHeader}>
-                      <View style={styles.sectionHeaderContent}>
-                        <Text style={styles.sectionTitle}>Historial</Text>
-                        <Text style={styles.sectionDescription}>
-                          {pagination?.total ?? measurements.length} registros disponibles.
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.sectionHeaderAction}
-                        onPress={openCreateMeasurementForm}
-                      >
-                        <Text style={styles.sectionLink}>Registrar nueva</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    <View style={styles.historyList}>
-                      {measurements.map((measurement) => (
-                        <TouchableOpacity
-                          key={measurement.id}
-                          style={styles.historyCard}
-                          activeOpacity={0.8}
-                          onPress={() => void openMeasurementDetail(measurement.id)}
-                        >
-                          <View style={styles.historyHeader}>
-                            <Text style={styles.historyDate}>
-                              {formatMeasurementDate(
-                                getMeasurementDisplayDate(measurement),
-                                'short',
-                              )}
-                            </Text>
-                            <Ionicons
-                              name="chevron-forward-outline"
-                              size={18}
-                              color={theme.colors.iconMuted}
-                            />
-                          </View>
-
-                          <View style={styles.historyMetricsRow}>
-                            {SUMMARY_METRICS.map((metric) => {
-                              const value = parseMeasurementNumber(measurement[metric.key]);
-
-                              if (value === null) {
-                                return null;
-                              }
-
-                              const displayValue = getDisplayMeasurement(
-                                value,
-                                metric.unit,
-                                metric.unit === '%' ? 1 : 1,
-                              );
-
-                              return (
-                                <View
-                                  key={`${measurement.id}-${metric.key}`}
-                                  style={styles.historyMetric}
-                                >
-                                  <Text style={styles.historyMetricLabel}>{metric.label}</Text>
-                                  <Text style={styles.historyMetricValue}>
-                                    {displayValue.value}
-                                    {displayValue.unit ? (
-                                      <Text style={styles.historyMetricUnit}>
-                                        {' '}
-                                        {displayValue.unit}
-                                      </Text>
-                                    ) : null}
-                                  </Text>
-                                </View>
-                              );
-                            })}
-                          </View>
-
-                          {measurement.notes ? (
-                            <Text style={styles.historyNote} numberOfLines={2}>
-                              {measurement.notes}
-                            </Text>
-                          ) : null}
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-
-                    {pagination && measurements.length < pagination.total ? (
-                      <Button
-                        title="Cargar más"
-                        onPress={() => void handleLoadMore()}
-                        variant="secondary"
-                        isLoading={isLoadingMore}
-                      />
-                    ) : null}
-                  </Card>
-                </>
+                <MeasurementBodyPanel
+                  latestMeasurement={latestMeasurement}
+                  age={latestMeasurementAge}
+                  metrics={visibleSummaryMetrics}
+                  missingLabel={missingSummaryMetricsLabel}
+                  calculations={latestMeasurementDetail ? recentCalculations : []}
+                  warningsCount={latestMeasurementDetail?.warnings.length ?? 0}
+                  perimeters={perimeterCards}
+                  measurements={measurements}
+                  total={pagination?.total ?? measurements.length}
+                  preference={measurementPreference}
+                  canLoadMore={Boolean(pagination && measurements.length < pagination.total)}
+                  isLoadingMore={isLoadingMore}
+                  formatValue={getDisplayMeasurement}
+                  onLoadMore={() => void handleLoadMore()}
+                  onOpenMetric={handleOpenMeasurementProgress}
+                  onOpenDetail={(id) => void openMeasurementDetail(id)}
+                  onCreate={openCreateMeasurementForm}
+                />
               ) : null}
             </>
           ) : null}
@@ -1329,152 +945,22 @@ export default function MeasurementsScreen() {
           {activeTab === 'glucose' ? (
             <>
               {glucoseErrorCard}
-
-              {!hasLoadedGlucoseHistory && isLoadingGlucoseHistory ? (
-                <Card style={styles.loadingCard}>
-                  <LoadingSpinner text="Cargando tus glucosas..." />
-                </Card>
-              ) : null}
-
-              {summaryGlucoseRecord ? (
-                <Card style={styles.glucoseHeroCard}>
-                  <View style={styles.glucoseHeroHeader}>
-                    <View style={styles.summaryIcon}>
-                      <Ionicons
-                        name="water-outline"
-                        size={20}
-                        color={theme.colors.primary}
-                      />
-                    </View>
-                    {summaryGlucoseIsMixed ? (
-                      <View style={styles.historyBadge}>
-                        <Text style={styles.historyBadgeText}>Registro mixto</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                  <Text style={styles.glucoseHeroEyebrow}>Último registro</Text>
-                  <Text style={styles.glucoseHeroValue}>
-                    {formatMeasurementNumber(summaryGlucoseRecord.glucose_mg_dl, 0)}
-                    <Text style={styles.glucoseHeroUnit}> mg/dL</Text>
-                  </Text>
-                  <Text style={styles.glucoseHeroContext}>
-                    {summaryGlucoseContextLabel ?? 'Sin contexto'}
-                  </Text>
-                  <Text style={styles.glucoseHeroDate}>
-                    {formatGlucoseRecordedAt(summaryGlucoseRecord.recorded_at, 'short')}
-                  </Text>
-                  {summaryGlucoseRecord.notes ? (
-                    <Text style={styles.glucoseHeroNote} numberOfLines={2}>
-                      {summaryGlucoseRecord.notes}
-                    </Text>
-                  ) : null}
-                </Card>
-              ) : null}
-
-              {!summaryGlucoseRecord &&
-              !isLoadingGlucoseHistory &&
-              !isLoadingLatestGlucose ? (
-                <Card style={styles.emptyCard}>
-                  <Ionicons
-                    name="water-outline"
-                    size={42}
-                    color={theme.colors.iconMuted}
-                  />
-                  <Text style={styles.emptyTitle}>
-                    Todavía no tienes glucosas registradas
-                  </Text>
-                  <Text style={styles.emptyText}>
-                    Guarda tu primera lectura para compartir el seguimiento con tu
-                    nutriólogo.
-                  </Text>
-                  <Button
-                    title="Registrar mi primera glucosa"
-                    onPress={openCreateGlucoseForm}
-                    icon={<Ionicons name="add-outline" size={18} color="#ffffff" />}
-                  />
-                </Card>
-              ) : null}
-
-              {hasLoadedGlucoseHistory ? (
-                <Card style={styles.sectionCard}>
-                  <View style={styles.sectionHeader}>
-                    <View style={styles.sectionHeaderContent}>
-                      <Text style={styles.sectionTitle}>Historial de glucosa</Text>
-                      <Text style={styles.sectionDescription}>
-                        {glucosePagination?.total ?? glucoseRecords.length} registros
-                        disponibles.
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.sectionHeaderAction}
-                      onPress={openCreateGlucoseForm}
-                    >
-                      <Text style={styles.sectionLink}>Registrar nueva</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {glucoseRecords.length > 0 ? (
-                    <View style={styles.historyList}>
-                      {glucoseRecords.map((record) => {
-                        const mixedRecord = hasAdditionalHealthMetrics(record);
-
-                        return (
-                          <TouchableOpacity
-                            key={record.id}
-                            style={styles.historyCard}
-                            activeOpacity={0.86}
-                            onPress={() => void handleOpenGlucoseDetail(record.id)}
-                          >
-                            <View style={styles.historyHeader}>
-                              <Text style={styles.historyValue}>
-                                {formatMeasurementNumber(record.glucose_mg_dl, 0)} mg/dL
-                              </Text>
-                              <Ionicons
-                                name="chevron-forward-outline"
-                                size={18}
-                                color={theme.colors.iconMuted}
-                              />
-                            </View>
-                            <Text style={styles.historyMeta}>
-                              {record.glucose_context
-                                ? GLUCOSE_CONTEXT_LABELS[record.glucose_context]
-                                : 'Sin contexto'}
-                              {' - '}
-                              {formatGlucoseRecordedAt(record.recorded_at, 'short')}
-                            </Text>
-                            {record.notes ? (
-                              <Text style={styles.historyNote} numberOfLines={2}>
-                                {record.notes}
-                              </Text>
-                            ) : null}
-                            {mixedRecord ? (
-                              <View style={styles.historyBadge}>
-                                <Text style={styles.historyBadgeText}>
-                                  Incluye otras métricas clínicas
-                                </Text>
-                              </View>
-                            ) : null}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <Text style={styles.historyEmpty}>
-                      Cuando registres lecturas, aquí aparecerá el historial completo.
-                    </Text>
-                  )}
-
-                  {glucosePagination &&
-                  glucoseRecords.length < glucosePagination.total ? (
-                    <Button
-                      title="Cargar más"
-                      onPress={() => void loadMoreGlucose()}
-                      variant="secondary"
-                      isLoading={isLoadingMoreGlucose}
-                    />
-                  ) : null}
-                </Card>
-              ) : null}
+              <MeasurementGlucosePanel
+                latest={summaryGlucoseRecord}
+                records={glucoseRecords}
+                total={glucosePagination?.total ?? glucoseRecords.length}
+                isLoading={
+                  (!hasLoadedGlucoseHistory && isLoadingGlucoseHistory) || isLoadingLatestGlucose
+                }
+                hasLoadedHistory={hasLoadedGlucoseHistory}
+                canLoadMore={Boolean(
+                  glucosePagination && glucoseRecords.length < glucosePagination.total,
+                )}
+                isLoadingMore={isLoadingMoreGlucose}
+                onLoadMore={() => void loadMoreGlucose()}
+                onCreate={openCreateGlucoseForm}
+                onOpen={(id) => void handleOpenGlucoseDetail(id)}
+              />
             </>
           ) : null}
         </ScrollView>
@@ -1612,515 +1098,29 @@ const createStyles = (theme: AppTheme) =>
       marginTop: spacing.sm,
       marginBottom: spacing.md,
       fontSize: fontSize.sm,
-      color: theme.colors.textSecondary,
-    },
-    overviewCard: {
-      marginBottom: spacing.sm,
-      borderColor: Platform.OS === 'android' && theme.isDark ? 'transparent' : theme.colors.border,
-      borderWidth: Platform.OS === 'android' && theme.isDark ? 0 : 1,
-      ...(Platform.OS === 'android' && theme.isDark
-        ? {
-            shadowColor: 'transparent',
-            shadowOpacity: 0,
-            shadowRadius: 0,
-            shadowOffset: { width: 0, height: 0 },
-            elevation: 0,
-          }
-        : {}),
-    },
-    overviewHeader: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-    },
-    overviewHeaderCopy: {
-      flex: 1,
-    },
-    overviewEyebrow: {
-      fontSize: fontSize.xs,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).tones.violet.ink,
-      textTransform: 'uppercase',
-      letterSpacing: 0.8,
-    },
-    overviewTitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.lg,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    overviewMeta: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    overviewMetaStale: {
-      color: theme.colors.warning,
-      ...auroraFont('semibold'),
-    },
-    overviewHint: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-    },
-    overviewEmptyText: {
-      marginTop: spacing.md,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-    },
-    overviewActionPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 6,
-      borderRadius: borderRadius.full,
-      backgroundColor: getAuroraTokens(theme.isDark).tones.violet.soft,
-      borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
-    },
-    overviewActionText: {
-      fontSize: fontSize.xs,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).tones.violet.ink,
-    },
-    overviewMetricGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    overviewMetricCard: {
-      // Crece para llenar la fila: con una sola cifra (solo peso) la tarjeta ocupaba media
-      // fila y dejaba la otra mitad vacía.
-      flexGrow: 1,
-      flexBasis: '45%',
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    overviewMetricLabel: {
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    overviewMetricValue: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.lg,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    overviewMetricUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    inlineAction: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      gap: spacing.xs,
-      marginTop: spacing.md,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.full,
-      backgroundColor: getAuroraTokens(theme.isDark).tones.violet.soft,
-    },
-    inlineActionText: {
-      fontSize: fontSize.sm,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).tones.violet.ink,
-    },
-    glucoseSummaryValue: {
-      marginTop: spacing.md,
-      fontSize: 30,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    glucoseSummaryUnit: {
-      fontSize: fontSize.base,
-      ...auroraFont('medium'),
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    loadingLabel: {
-      marginTop: spacing.md,
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
+      color: getAuroraTokens(theme.isDark).muted,
     },
     emptyCard: {
       alignItems: 'center',
-      paddingVertical: spacing.xl,
-      gap: spacing.md,
+      gap: spacing.sm,
     },
     emptyTitle: {
-      fontSize: fontSize.xl,
-      ...auroraFont('bold'),
+      ...auroraFont('extrabold'),
+      marginTop: 10,
+      fontSize: 20,
+      lineHeight: 25,
       color: getAuroraTokens(theme.isDark).text,
       textAlign: 'center',
     },
     emptyText: {
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
+      ...auroraType.caption,
+      fontSize: 14,
+      lineHeight: 21,
+      color: getAuroraTokens(theme.isDark).muted,
       textAlign: 'center',
-      marginBottom: spacing.sm,
     },
-    mainStatsContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    summaryCard: {
-      borderRadius: 22,
-      backgroundColor: getAuroraTokens(theme.isDark).surface,
-      borderColor: getAuroraTokens(theme.isDark).border,
-      boxShadow: getAuroraTokens(theme.isDark).shadow,
-      // Crece para llenar la fila ahora que las métricas sin dato no se pintan.
-      flexGrow: 1,
-      flexBasis: '45%',
-      borderWidth: 1,
-      padding: spacing.md,
-      ...shadows.md,
-    },
-    summaryCardLarge: {
-      flexBasis: '100%',
-    },
-    summaryCardHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-    },
-    summaryIcon: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: getAuroraTokens(theme.isDark).tones.violet.soft,
-    },
-    metricCardInteractive: {
-      borderColor: theme.colors.primaryBorder,
-    },
-    metricChipHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-    },
-    metricActionPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 6,
-      borderRadius: borderRadius.full,
-      backgroundColor: getAuroraTokens(theme.isDark).tones.violet.soft,
-    },
-    metricActionText: {
-      fontSize: 11,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).tones.violet.ink,
-    },
-    summaryLabel: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    summaryValue: {
-      marginTop: spacing.xs,
-      fontSize: 30,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    summaryUnit: {
-      fontSize: fontSize.base,
-      fontWeight: '400',
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    changeRow: {
-      marginTop: spacing.sm,
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    changeReference: {
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    changeBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 4,
-      borderRadius: borderRadius.full,
-    },
-    changeText: {
-      fontSize: fontSize.xs,
-      ...auroraFont('semibold'),
-    },
-    noChangeText: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.xs,
-      color: theme.colors.iconMuted,
-    },
-    summaryHelperText: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    bodyMeta: {
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    missingMetricsText: {
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    sectionCard: {
-      borderRadius: 22,
-      backgroundColor: getAuroraTokens(theme.isDark).surface,
-      borderColor: getAuroraTokens(theme.isDark).border,
-      boxShadow: getAuroraTokens(theme.isDark).shadow,
-      marginBottom: spacing.md,
-    },
-    sectionHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-      marginBottom: spacing.md,
-    },
-    sectionHeaderContent: {
-      flex: 1,
-      paddingRight: spacing.sm,
-    },
-    sectionHeaderAction: {
-      flexShrink: 0,
-      alignSelf: 'flex-start',
-    },
-    sectionTitle: {
-      fontSize: fontSize.lg,
-      ...auroraFont('semibold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    sectionDescription: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    sectionLink: {
-      fontSize: fontSize.sm,
-      ...auroraFont('semibold'),
-      color: getAuroraTokens(theme.isDark).tones.violet.ink,
-    },
-    calculationGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    calculationChip: {
-      width: '48%',
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    calculationChipLabel: {
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    calculationChipValue: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.lg,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    calculationChipUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    analysisMeta: {
-      marginTop: spacing.md,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    analysisMetaText: {
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    perimeterGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-    },
-    perimeterCard: {
-      width: '48%',
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    perimeterLabel: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    perimeterValue: {
-      marginTop: 2,
-      fontSize: fontSize.lg,
-      ...auroraFont('semibold'),
-      color: theme.colors.textSecondary,
-    },
-    perimeterUnit: {
-      fontSize: fontSize.xs,
-      fontWeight: '400',
-      color: theme.colors.iconMuted,
-    },
-    historyList: {
-      gap: spacing.sm,
-      marginBottom: spacing.md,
-    },
-    historyCard: {
-      borderRadius: 22,
-      backgroundColor: getAuroraTokens(theme.isDark).surface,
-      borderColor: getAuroraTokens(theme.isDark).border,
-      boxShadow: getAuroraTokens(theme.isDark).shadow,
-      padding: spacing.md,
-      borderWidth: 1,
-    },
-    historyHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-    },
-    historyDate: {
-      fontSize: fontSize.sm,
-      ...auroraFont('semibold'),
-      color: theme.colors.textSecondary,
-    },
-    historyValue: {
-      fontSize: fontSize.lg,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    historyMeta: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    historyMetricsRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    historyMetric: {
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    historyMetricLabel: {
-      fontSize: 10,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    historyMetricValue: {
-      marginTop: 2,
-      fontSize: fontSize.sm,
-      ...auroraFont('semibold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    historyMetricUnit: {
-      fontSize: fontSize.xs,
-      fontWeight: '400',
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    historyNote: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.xs,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    historyBadge: {
-      alignSelf: 'flex-start',
-      marginTop: spacing.sm,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 6,
-      borderRadius: borderRadius.full,
-      backgroundColor: `${theme.colors.warning}15`,
-    },
-    historyBadgeText: {
-      fontSize: fontSize.xs,
-      ...auroraFont('bold'),
-      color: theme.colors.warning,
-    },
-    historyEmpty: {
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    loadingCard: {
-      minHeight: 180,
-      justifyContent: 'center',
-    },
-    glucoseHeroCard: {
-      borderRadius: 22,
-      backgroundColor: getAuroraTokens(theme.isDark).surface,
-      borderColor: getAuroraTokens(theme.isDark).border,
-      boxShadow: getAuroraTokens(theme.isDark).shadow,
-    },
-    glucoseHeroHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-    },
-    glucoseHeroEyebrow: {
-      marginTop: spacing.md,
-      fontSize: fontSize.xs,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).faint,
-      textTransform: 'uppercase',
-      letterSpacing: 0.8,
-    },
-    glucoseHeroValue: {
-      marginTop: spacing.sm,
-      fontSize: 34,
-      ...auroraFont('bold'),
-      color: getAuroraTokens(theme.isDark).text,
-    },
-    glucoseHeroUnit: {
-      fontSize: fontSize.lg,
-      ...auroraFont('medium'),
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    glucoseHeroContext: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.base,
-      ...auroraFont('semibold'),
-      color: theme.colors.textSecondary,
-    },
-    glucoseHeroDate: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: getAuroraTokens(theme.isDark).faint,
-    },
-    glucoseHeroNote: {
-      marginTop: spacing.md,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
+    emptyButton: {
+      alignSelf: 'stretch',
+      marginTop: 12,
     },
   });

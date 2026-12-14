@@ -113,3 +113,38 @@ export const hasAdditionalHealthMetrics = (
         record.oxygen_saturation_pct !== null
       ),
   );
+
+export type GlucoseRangeStatus = {
+  key: 'low' | 'in_range' | 'high';
+  label: string;
+  /** Límites del rango de referencia para el contexto, en mg/dL. */
+  min: number;
+  max: number;
+};
+
+// Rangos de referencia habituales: en ayuno 70–99 mg/dL; después de comer, por debajo de 140.
+// Una lectura casual no tiene un rango claro, así que no se califica.
+const GLUCOSE_REFERENCE_RANGES: Partial<Record<NonNullable<GlucoseRecord['glucose_context']>, { min: number; max: number; label: string }>> = {
+  ayuno: { min: 70, max: 99, label: 'Rango en ayuno 70–99' },
+  posprandial: { min: 70, max: 139, label: 'Rango posprandial 70–139' },
+};
+
+export const getGlucoseReferenceRange = (context?: GlucoseRecord['glucose_context']) =>
+  context ? (GLUCOSE_REFERENCE_RANGES[context] ?? null) : null;
+
+export const getGlucoseRangeStatus = (
+  value: number | null | undefined,
+  context?: GlucoseRecord['glucose_context'],
+): GlucoseRangeStatus | null => {
+  const range = getGlucoseReferenceRange(context);
+  if (!range || value == null || !Number.isFinite(value)) {
+    return null;
+  }
+  if (value < range.min) {
+    return { key: 'low', label: 'Bajo', min: range.min, max: range.max };
+  }
+  if (value > range.max) {
+    return { key: 'high', label: 'Alto', min: range.min, max: range.max };
+  }
+  return { key: 'in_range', label: 'En rango', min: range.min, max: range.max };
+};
