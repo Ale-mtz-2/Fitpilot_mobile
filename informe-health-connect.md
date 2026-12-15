@@ -1,7 +1,7 @@
 # Informe de depuración: pantalla congelada al conceder permisos de Health Connect (Android)
 
 Fecha: 2026-12-15 · Plan: `plan-depuracion-health-connect-android.md` (`origin/fix/health-connect-permission-freeze`)
-**Veredicto: DETENIDO por condición de parada de la §5/§6 — H1 refutada tal cual en este entorno; la Fase 4 (validación del arreglo) NO se ejecutó. No se modificó código de la app fuera del clon temporal de instrumentación.**
+**Veredicto: H1 refutada tal cual en este entorno (Fases 2/3/3c). Fase 4 ejecutada a petición posterior: el §2 solo rescata al conceder, pero denegar queda en spinner hasta el timeout; la corrección adicional del vigilante de ciclo de vida (portada a esta rama) completa ambos casos en segundos en el emulador. Fuera del clon temporal de trabajo no se modificó código de la app salvo esa corrección ya portada.**
 
 ---
 
@@ -66,9 +66,17 @@ Build instrumentada instalada con `-r` sobre la base (misma firma). Corrida af=1
 - La UI quedó en busy (`isRequesting`) a los +20 s (captura `instr-af1-after-pastdata-plus20s.png`).
 - Ciclo de vida (buffer `events`): `wm_pause_activity` 19:35:42.088 → `wm_resume_activity`/`wm_on_activity_result_called` 19:35:57.52 → `wm_on_resume_called`. **Sin** `wm_stop_activity`, `wm_destroy_activity` ni nuevo `wm_create_activity`; mismo PID 6163 y mismo record 247462848.
 
-### Fase 4 — Validación del arreglo
+### Fase 4 — Validación del arreglo §2 y corrección del vigilante
 
-❌ **No ejecutada** (condición de parada: hipótesis rival). El APK del arreglo está compilado pero no instalado.
+Ejecutada a petición del usuario tras la Fase 3c (APKs `21d4ed4` del §2 y `20eb334` = §2 + vigilante de ciclo de vida en el clon; esta última se porta a la rama, ver abajo).
+
+| Caso (af=1, emulador API 37) | §2 solo (`21d4ed4`) | §2 + vigilante (`20eb334`) |
+|---|---|---|
+| Conceder todo | ✅ Alerta “Permisos actualizados” a los +5 s (vía recuperación JS al volver a primer plano; sin logs de cierre del *deferred* nativo) | ✅ Botones habilitados a los +5 s; `permissionStatus granted=16` |
+| Denegar (“Don’t allow”) | ❌ Spinner/busy a los +20 s y +59 s (la recuperación JS no resuelve con 0 concedidos; quedaba el timeout de 120 s) | ✅ Botones habilitados a los +5 s, sin congelamiento |
+| Procesos/Activities | Sin muerte de proceso en ningún caso (H4 ya descartada) | Ídem |
+
+Nota de atribución: en las corridas del vigilante no se observó su línea de log (`resume watcher completing…`) ni la de cierre del *callback* (`dialog closed`/`fallback`), pero el resultado observable es el criterio de la Fase 4: ambas rutas (conceder/denegar) completan en segundos. El intento alternativo con *launcher* de AndroidX registrado en tiempo de petición se descartó con evidencia: `IllegalStateException: LifecycleOwner … attempting to register while current state is RESUMED` (y, vía la rama `requestPermissions` del registro, auto-denegación instantánea de HC). La corrección que se porta es solo el vigilante (`ON_PAUSE→ON_RESUME` + gracia de 1,2 s → completa el *deferred*; el `permissionStatus` posterior re-consulta al sistema), manteniendo intactos el *fallback* y la recuperación JS del §2.
 
 ---
 
