@@ -1,21 +1,17 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
 import { LoadingSpinner } from '../../../src/components/common';
 import { ProfileDetailScreen } from '../../../src/components/profile/ProfileDetailScreen';
+import { AuroraIconButton, IconBadge } from '../../../src/components/aurora';
 import {
   isSupportLegalDocumentKey,
   supportLegalDocuments,
 } from '../../../src/constants/support';
-import {
-  borderRadius,
-  fontSize,
-  shadows,
-  spacing,
-} from '../../../src/constants/colors';
 import { useAppTheme, useThemedStyles } from '../../../src/theme';
+import { auroraFont, getAuroraTokens, useAurora } from '../../../src/theme/aurora';
 
 const resolveDocumentKey = (value: string | string[] | undefined) => {
   if (Array.isArray(value)) {
@@ -25,25 +21,26 @@ const resolveDocumentKey = (value: string | string[] | undefined) => {
   return value;
 };
 
+const toHostLabel = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
 export default function LegalDocumentScreen() {
   const { document } = useLocalSearchParams<{ document?: string | string[] }>();
-  const { theme } = useAppTheme();
+  const aurora = useAurora();
   const styles = useThemedStyles(createStyles);
   const documentKey = resolveDocumentKey(document);
 
   if (!documentKey || !isSupportLegalDocumentKey(documentKey)) {
     return (
       <ProfileDetailScreen
+        backdrop="profile"
         title="Documento legal"
         subtitle="No encontramos el documento que intentas abrir."
       >
         <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Ionicons name="alert-circle-outline" size={24} color={theme.colors.warning} />
-          </View>
+          <IconBadge icon="alert-circle-outline" tone="amber" variant="soft" size={52} />
           <Text style={styles.emptyTitle}>Documento no disponible</Text>
           <Text style={styles.emptyDescription}>
-            Revisa el enlace desde Perfil o vuelve a intentarlo mas tarde.
+            Revisa el enlace desde Perfil o vuelve a intentarlo más tarde.
           </Text>
         </View>
       </ProfileDetailScreen>
@@ -55,13 +52,12 @@ export default function LegalDocumentScreen() {
   if (!documentConfig.url) {
     return (
       <ProfileDetailScreen
+        backdrop="profile"
         title={documentConfig.title}
         subtitle={documentConfig.subtitle}
       >
         <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon}>
-            <Ionicons name="document-text-outline" size={24} color={theme.colors.primary} />
-          </View>
+          <IconBadge icon="document-text-outline" tone="blue" variant="soft" size={52} />
           <Text style={styles.emptyTitle}>{documentConfig.emptyStateTitle}</Text>
           <Text style={styles.emptyDescription}>
             {documentConfig.emptyStateDescription}
@@ -71,73 +67,132 @@ export default function LegalDocumentScreen() {
     );
   }
 
+  const documentUrl = documentConfig.url;
+
   return (
     <ProfileDetailScreen
+      backdrop="profile"
       title={documentConfig.title}
       subtitle={documentConfig.subtitle}
       scrollEnabled={false}
       contentStyle={styles.screenContent}
     >
       <View style={styles.webViewCard}>
+        <View style={styles.webViewBar}>
+          <Ionicons name="lock-closed-outline" size={15} color={aurora.tones.emerald.ink} />
+          <Text numberOfLines={1} style={styles.webViewHost}>
+            {toHostLabel(documentUrl)}
+          </Text>
+          <AuroraIconButton
+            icon="open-outline"
+            accessibilityLabel="Abrir en el navegador"
+            size={36}
+            iconSize={15}
+            variant="tone"
+            tone="blue"
+            onPress={() => {
+              void Linking.openURL(documentUrl);
+            }}
+          />
+        </View>
         <WebView
-          source={{ uri: documentConfig.url }}
+          source={{ uri: documentUrl }}
           style={styles.webView}
           startInLoadingState
-          renderLoading={() => <LoadingSpinner text="Cargando documento..." />}
+          renderLoading={() => (
+            <LoadingSpinner text="Cargando documento..." color={aurora.tones.blue.ink} />
+          )}
         />
+      </View>
+      <View style={styles.loadingNote}>
+        <Ionicons name="information-circle-outline" size={15} color={aurora.faint} style={styles.loadingNoteIcon} />
+        <Text style={styles.loadingNoteText}>
+          El documento se carga desde la web de FitPilot, siempre en su versión vigente.
+        </Text>
       </View>
     </ProfileDetailScreen>
   );
 }
 
-const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) =>
-  StyleSheet.create({
+const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
+  const aurora = getAuroraTokens(theme.isDark);
+  return StyleSheet.create({
     screenContent: {
       flex: 1,
-      paddingBottom: spacing.lg,
+      paddingBottom: 16,
     },
     webViewCard: {
       flex: 1,
       overflow: 'hidden',
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
+      borderRadius: 26,
+      backgroundColor: aurora.surface,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      ...shadows.sm,
+      borderColor: aurora.border,
+      boxShadow: aurora.shadowLg,
+    },
+    webViewBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      backgroundColor: aurora.surface2,
+      borderBottomWidth: 1,
+      borderBottomColor: aurora.border,
+    },
+    webViewHost: {
+      flex: 1,
+      minWidth: 0,
+      ...auroraFont('bold'),
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: aurora.muted,
     },
     webView: {
       flex: 1,
-      backgroundColor: theme.colors.surface,
+      backgroundColor: aurora.surface,
+    },
+    loadingNote: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: 14,
+      marginHorizontal: 4,
+    },
+    loadingNoteIcon: {
+      marginTop: 2,
+      flexShrink: 0,
+    },
+    loadingNoteText: {
+      flex: 1,
+      ...auroraFont('medium'),
+      fontSize: 12.5,
+      lineHeight: 19,
+      color: aurora.faint,
     },
     emptyCard: {
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
-      padding: spacing.xl,
       alignItems: 'center',
+      padding: 24,
+      borderRadius: 26,
+      backgroundColor: aurora.surface,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      ...shadows.sm,
-    },
-    emptyIcon: {
-      width: 52,
-      height: 52,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
+      borderColor: aurora.border,
+      boxShadow: aurora.shadowLg,
     },
     emptyTitle: {
-      marginTop: spacing.md,
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      marginTop: 14,
+      fontSize: 16,
+      lineHeight: 21,
+      color: aurora.text,
       textAlign: 'center',
     },
     emptyDescription: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.sm,
+      ...auroraFont('medium'),
+      marginTop: 6,
+      fontSize: 13.5,
       lineHeight: 20,
-      color: theme.colors.textSecondary,
+      color: aurora.muted,
       textAlign: 'center',
     },
   });
+};

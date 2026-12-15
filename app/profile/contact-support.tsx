@@ -1,21 +1,16 @@
 import React from 'react';
 import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Button } from '../../src/components/common';
+import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileDetailScreen } from '../../src/components/profile/ProfileDetailScreen';
+import { AuroraButton, IconBadge } from '../../src/components/aurora';
 import {
   buildSupportMailtoUrl,
   buildSupportWhatsAppUrl,
   supportEmail,
   supportWhatsApp,
 } from '../../src/constants/support';
-import {
-  borderRadius,
-  fontSize,
-  shadows,
-  spacing,
-} from '../../src/constants/colors';
 import { useAppTheme, useThemedStyles } from '../../src/theme';
+import { auroraFont, auroraHeroGradient, getAuroraTokens } from '../../src/theme/aurora';
 
 const openExternalUrl = async (url: string, fallbackTitle: string, fallbackMessage: string) => {
   try {
@@ -33,7 +28,6 @@ const openExternalUrl = async (url: string, fallbackTitle: string, fallbackMessa
 };
 
 export default function ContactSupportScreen() {
-  const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
 
   const handleEmailPress = async () => {
@@ -54,63 +48,56 @@ export default function ContactSupportScreen() {
 
   return (
     <ProfileDetailScreen
+      backdrop="profile"
       title="Contactar soporte"
       subtitle="Elige el canal que prefieras para hablar con el equipo de FitPilot."
     >
-      <View style={styles.summaryCard}>
-        <View style={styles.summaryIcon}>
-          <Ionicons name="chatbubbles-outline" size={24} color={theme.colors.primary} />
-        </View>
-        <View style={styles.summaryContent}>
-          <Text style={styles.summaryTitle}>Estamos listos para ayudarte</Text>
-          <Text style={styles.summaryDescription}>
-            Comparte el mayor detalle posible sobre tu problema para darte una respuesta
-            más rápida.
-          </Text>
-        </View>
-      </View>
+      <LinearGradient
+        colors={auroraHeroGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCard}
+      >
+        <Text style={styles.heroTitle}>Estamos listos para ayudarte</Text>
+        <Text style={styles.heroDescription}>
+          Cuéntanos qué pasó, en qué pantalla y desde qué teléfono. Con eso resolvemos más rápido.
+        </Text>
+      </LinearGradient>
 
       <View style={styles.channelCard}>
         <View style={styles.channelHeader}>
-          <View style={styles.channelIcon}>
-            <Ionicons name="mail-outline" size={20} color={theme.colors.primary} />
-          </View>
+          <IconBadge icon="mail-outline" tone="blue" variant="solid" size={44} />
           <View style={styles.channelContent}>
             <Text style={styles.channelTitle}>Correo</Text>
+            <Text style={styles.channelCopy}>Para casos con capturas o detalles largos.</Text>
             <Text style={styles.channelValue}>{supportEmail}</Text>
           </View>
         </View>
-        <Text style={styles.channelDescription}>
-          Ideal para consultas con contexto, capturas o seguimiento detallado.
-        </Text>
-        <Button
-          title="Enviar correo"
-          appearance="profile"
+        <AuroraButton
+          label="Enviar correo"
+          icon="mail-outline"
+          height={50}
           onPress={handleEmailPress}
-          fullWidth
           style={styles.channelButton}
         />
       </View>
 
       <View style={styles.channelCard}>
         <View style={styles.channelHeader}>
-          <View style={styles.channelIcon}>
-            <Ionicons name="logo-whatsapp" size={20} color={theme.colors.primary} />
-          </View>
+          <IconBadge icon="logo-whatsapp" tone="emerald" variant="solid" size={44} />
           <View style={styles.channelContent}>
             <Text style={styles.channelTitle}>WhatsApp</Text>
+            <Text style={styles.channelCopy}>Para dudas rápidas desde el teléfono.</Text>
             <Text style={styles.channelValue}>{supportWhatsApp}</Text>
           </View>
         </View>
-        <Text style={styles.channelDescription}>
-          Recomendado para resolver dudas rápidas o compartir tu problema en tiempo real.
-        </Text>
-        <Button
-          title="Abrir WhatsApp"
-          variant="secondary"
-          appearance="profile"
+        <AuroraButton
+          label="Abrir WhatsApp"
+          variant="soft"
+          tone="emerald"
+          icon="logo-whatsapp"
+          height={50}
           onPress={handleWhatsAppPress}
-          fullWidth
           style={styles.channelButton}
         />
       </View>
@@ -118,83 +105,68 @@ export default function ContactSupportScreen() {
   );
 }
 
-const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) =>
-  StyleSheet.create({
-    summaryCard: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
-      padding: spacing.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      ...shadows.sm,
+const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
+  const aurora = getAuroraTokens(theme.isDark);
+  return StyleSheet.create({
+    heroCard: {
+      padding: 18,
+      borderRadius: 26,
+      boxShadow: aurora.heroShadow,
+      overflow: 'hidden',
     },
-    summaryIcon: {
-      width: 44,
-      height: 44,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.primarySoft,
+    heroTitle: {
+      ...auroraFont('extrabold'),
+      fontSize: 17,
+      lineHeight: 22,
+      color: '#eef3fb',
     },
-    summaryContent: {
-      flex: 1,
-      marginLeft: spacing.md,
-    },
-    summaryTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    summaryDescription: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
+    heroDescription: {
+      ...auroraFont('medium'),
+      marginTop: 6,
+      fontSize: 13.5,
       lineHeight: 20,
-      color: theme.colors.textSecondary,
+      color: '#a9bbd6',
     },
     channelCard: {
-      marginTop: spacing.lg,
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
-      padding: spacing.lg,
+      marginTop: 14,
+      padding: 16,
+      borderRadius: 24,
+      backgroundColor: aurora.surface,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      ...shadows.sm,
+      borderColor: aurora.border,
+      boxShadow: aurora.shadow,
     },
     channelHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-    },
-    channelIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: borderRadius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.primarySoft,
+      gap: 12,
     },
     channelContent: {
       flex: 1,
-      marginLeft: spacing.md,
+      minWidth: 0,
     },
     channelTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      fontSize: 16,
+      lineHeight: 21,
+      color: aurora.text,
+    },
+    channelCopy: {
+      ...auroraFont('medium'),
+      marginTop: 2,
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: aurora.faint,
     },
     channelValue: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    channelDescription: {
-      marginTop: spacing.md,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
+      ...auroraFont('semibold'),
+      marginTop: 3,
+      fontSize: 12.5,
+      lineHeight: 17,
+      color: aurora.muted,
     },
     channelButton: {
-      marginTop: spacing.lg,
+      marginTop: 14,
     },
   });
+};
