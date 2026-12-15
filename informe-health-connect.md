@@ -117,7 +117,23 @@ Cambios dejados (nada en el árbol principal salvo este informe y `.artifacts/` 
 - APKs base/fix/instrumentada en `F:\FitPilot-Builds\android\preview\` (y copia en `.artifacts/android/hc-debug/apks/`).
 - Emulador: quedó con la app instrumentada instalada y los permisos revocados (0/16) a la espera de decisión; `always_finishing_activities` devuelto a **0**. Logs y capturas en `.artifacts/android/hc-debug/logs|screens/`.
 
-**Decisión (2026-12-15, usuario): parar aquí y abrir investigación específica de Expo, sin ejecutar la Fase 4.** La validación del arreglo §2 queda pendiente de esa investigación; el APK `21d4ed4` compilado queda disponible en `F:\FitPilot-Builds\android\preview\build-1797361343493.apk` por si se decide retomarla.
+**Decisión (2026-12-15, usuario): parar aquí y abrir investigación específica de Expo, sin ejecutar la Fase 4.** La validación del arreglo §2 queda pendiente de esa investigación; el APK `21d4ed4` compilado queda disponible en `F:\FitPilot-Builds\android\preview\build-1797361343493.apk` por si se decide retomarla. A petición posterior del usuario se pusheó este informe a la rama y se ejecutó la Fase 3b de arriba (instrumentación de `dispatchResult`); la Fase 4 sigue sin ejecutarse.
+
+### Fase 3b — Instrumentación del registro de Expo (`dispatchResult`)
+
+Build base + logs del módulo (`60da0d1`) + **parche pnpm temporal a expo-modules-core** (`patches/expo-modules-core.patch`, rama `hc-instrumentation-registry` @ `e20ed1b` en el clon WSL; **no** mezclado con el arreglo), APK `b61ac61d39ecc0e814aee613c6742c435e59d46cfa91746e8bf5a2b8ded49e3c`. Corrida af=1 desde Perfil → “Conectar permisos” (logs en `.artifacts/android/hc-debug/logs/log-reginstr-af1.txt`):
+
+```text
+12-15 20:04:29.732 FitpilotHealth: HCDBG requestPermissions pre-check granted=0 missing=16
+12-15 20:04:29.733 ActivityResultRegistry: HCDBGReg launch key=AppContext_rq#4 inputSize=16
+12-15 20:04:46.497 ActivityResultRegistry: HCDBGReg manager onHostResume activity=MainActivity state=STARTED
+12-15 20:04:47.198 FitpilotHealth: HCDBG syncRange entry
+12-15 20:04:49.511 FitpilotHealth: HCDBG syncRange exit summaries=30
+```
+
+- **Nunca** se loguean `manager onActivityResult`, `dispatchResult` ni ningún flujo (`FLOW1/2/3`) de `doDispatch`: el resultado **no entra** al registro de Expo, aunque el framework sí llamó a `MainActivity.onActivityResult` (`wm_on_activity_result_called` 20:04:46.497) y la vía de lifecycle sí funciona (`onHostResume` del manager a los 46.497). Sin `HCDBGReg register` en la ventana (ocurre al arrancar, antes de limpiar el log) ni `ON_START`/`ON_DESTROY` del observer; el ciclo de vida (`events-reginstr-af1.txt`) es pausa→resume sin stop/destroy/create, mismo PID/record.
+- La UI sigue en busy a los +20 s (captura `reginstr-af1-after-pastdata-plus20s.png`): el `launchSuspending` de la base nunca retorna porque su callback jamás se invoca. Los grants sí persisten (verificado en Ajustes HC).
+- Cadena RN→Expo revisada estáticamente (ReactNative 0.81.5 / expo-modules-core 3.0.30): `ReactActivity.onActivityResult → ReactActivityDelegate → ReactDelegate.onActivityResult` (en bridgeless exige `reactHost != null`; si no, cae a la rama legacy `reactNativeHost?.hasInstance()`) `→ ReactHostImpl.onActivityResult` (exige `currentReactContext != null`, si no *soft exception* — no observada en el log) `→ ReactContext.onActivityResult` (bucle de `ActivityEventListener`, donde Expo registra su `ReactLifecycleDelegate` junto al de lifecycle) `→ ActivityResultsManager` (aquí se corta: su log nunca aparece, mientras que `onHostResume` por la vía de lifecycle sí). **Siguiente paso de la investigación:** instrumentar `ReactDelegate.onActivityResult` (valores de `reactHost`/`reactNativeHost.hasInstance()`/`shouldForwardToReactInstance`) y `ReactHostImpl.onActivityResult` (`currentReactContext == null`) en otra build temporal para cerrar el sub-punto exacto; todo apunta a un *forwarding* perdido en modo bridgeless, no al registro en sí.
 
 ### Línea de investigación de Expo (hallazgos estáticos, expo-modules-core 3.0.30)
 
