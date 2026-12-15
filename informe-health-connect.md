@@ -26,7 +26,12 @@ Fecha: 2026-12-15 · Plan: `plan-depuracion-health-connect-android.md` (`origin/
 | Arreglo §2 (no instalada) | `21d4ed4` | `F:\FitPilot-Builds\android\preview\build-1797361343493.apk` | `68499cd0c55268839ee4c604d15724148fd4088ecd159b5f744a4197e6f08bc1` |
 | Base instrumentada (Fase 3) | `60da0d1` sobre `5b60583` (solo clon WSL) | `F:\FitPilot-Builds\android\preview\build-1797363177104.apk` | `e5ecf44f4dd30cb08f95d37f89737b068587d538f045890c146d470823ffd5b6` |
 
-Copias en `.artifacts/android/hc-debug/apks/` (`hc-base-5b60583-preview.apk`, `hc-fix-21d4ed4-preview.apk`, `hc-instrumented-base-preview.apk`).
+| Base + registro Expo instrumentado (Fase 3b) | `e20ed1b` (clon WSL) | `build-1797364721122.apk` | `b61ac61d39ecc0e814aee613c6742c435e59d46cfa91746e8bf5a2b8ded49e3c` |
+| Base + registro + RN instrumentados (Fase 3c) | `b92833a` (clon WSL) | `build-1797365773008.apk` | `8ff61aa0546547110423b3771ee0b380d666ced56b13f9a283009bafb592d894` |
+| Ídem + wrapper Expo instrumentado | `c65a4e3` (clon WSL) | `build-1797366638814.apk` | `8018b842a6981f7cf78c8bfd04964445b41862a8a8f5121541c38ae2e7d28c7e` |
+| Ídem + override en `MainActivity` | `13f21ed` (clon WSL) | `build-1797367952564.apk` | `b5493089907b384bfc7cd608b2ecc0e7c596880f8d999f54a0a09360e9b02061` |
+
+Copias en `.artifacts/android/hc-debug/apks/` (`hc-base-5b60583-preview.apk`, `hc-fix-21d4ed4-preview.apk`, `hc-instrumented-base-preview.apk`, `hc-reginstr-preview.apk`, `hc-rninstr-preview.apk`, `hc-wrapperinstr-preview.apk`, `hc-maininstr-preview.apk`).
 Nota: el Kotlin del arreglo **sí compiló** (primera compilación real, sin errores); no se instaló por la condición de parada.
 
 ---
@@ -134,6 +139,16 @@ Build base + logs del módulo (`60da0d1`) + **parche pnpm temporal a expo-module
 - **Nunca** se loguean `manager onActivityResult`, `dispatchResult` ni ningún flujo (`FLOW1/2/3`) de `doDispatch`: el resultado **no entra** al registro de Expo, aunque el framework sí llamó a `MainActivity.onActivityResult` (`wm_on_activity_result_called` 20:04:46.497) y la vía de lifecycle sí funciona (`onHostResume` del manager a los 46.497). Sin `HCDBGReg register` en la ventana (ocurre al arrancar, antes de limpiar el log) ni `ON_START`/`ON_DESTROY` del observer; el ciclo de vida (`events-reginstr-af1.txt`) es pausa→resume sin stop/destroy/create, mismo PID/record.
 - La UI sigue en busy a los +20 s (captura `reginstr-af1-after-pastdata-plus20s.png`): el `launchSuspending` de la base nunca retorna porque su callback jamás se invoca. Los grants sí persisten (verificado en Ajustes HC).
 - Cadena RN→Expo revisada estáticamente (ReactNative 0.81.5 / expo-modules-core 3.0.30): `ReactActivity.onActivityResult → ReactActivityDelegate → ReactDelegate.onActivityResult` (en bridgeless exige `reactHost != null`; si no, cae a la rama legacy `reactNativeHost?.hasInstance()`) `→ ReactHostImpl.onActivityResult` (exige `currentReactContext != null`, si no *soft exception* — no observada en el log) `→ ReactContext.onActivityResult` (bucle de `ActivityEventListener`, donde Expo registra su `ReactLifecycleDelegate` junto al de lifecycle) `→ ActivityResultsManager` (aquí se corta: su log nunca aparece, mientras que `onHostResume` por la vía de lifecycle sí). **Siguiente paso de la investigación:** instrumentar `ReactDelegate.onActivityResult` (valores de `reactHost`/`reactNativeHost.hasInstance()`/`shouldForwardToReactInstance`) y `ReactHostImpl.onActivityResult` (`currentReactContext == null`) en otra build temporal para cerrar el sub-punto exacto; todo apunta a un *forwarding* perdido en modo bridgeless, no al registro en sí.
+
+### Fase 3c — Delegates de RN/Expo y `MainActivity` propio
+
+Dos builds temporales más sobre la misma base instrumentada (clon WSL, ramas `hc-instrumentation-rndelegate` @ `b92833a` y `hc-instrumentation-wrapper`/`hc-instrumentation-mainactivity` @ `c65a4e3`/`13f21ed`):
+
+1. **Parche pnpm a `react-native@0.81.5`** (logs en `ReactDelegate.kt`, `ReactHostImpl.kt`, `ReactInstanceManager.java`): la instalación `--frozen-lockfile` aislada sí lo aplica, pero **no llega al APK** (0 ocurrencias en DEX): `react-android` se consume como AAR precompilado de Maven, no desde las fuentes de `node_modules`. Los parches a `expo` y `expo-modules-core` sí llegan (esas librerías se compilan de fuente en la app; verificados en DEX: `HCDBGWrapper` ×5, `HCDBGReg` ×11).
+2. **Parche a `expo` (`ReactActivityDelegateWrapper.onActivityResult`)**: el override **nunca se ejecuta** (sin línea de entrada).
+3. **Override propio en `MainActivity`** (código de la app, verificado en DEX ×2): tampoco se ejecuta, pese al evento del framework `wm_on_activity_result_called` (20:56:19.758) y a que la vía de lifecycle sí funciona (`manager onHostResume` en el mismo milisegundo). La UI permanece en busy a los +20 s (captura `maininstr-af1-after-pastdata-plus20s.png`).
+
+**Conclusión de la Fase 3c:** en API 37 la entrega del resultado **no recorre la cadena clásica de overrides de `onActivityResult`** (ni el de la app, ni el wrapper de Expo, ni `ReactDelegate`/`ReactHostImpl` de RN): el registro *suspending* de Expo nunca recibe el resultado y la corrutina queda suspendida para siempre, con independencia de que la Activity se destruya o no. El punto exacto de interposición (previsiblemente el *dispatch* por callbacks del sistema/AndroidX en API 34+) queda como siguiente paso; acotar el alcance por versión (¿API 34–36 vs 37?) y validar si la recuperación JS del arreglo §2 rescata la UI pese a este fallo son las dos comprobaciones naturales siguientes.
 
 ### Línea de investigación de Expo (hallazgos estáticos, expo-modules-core 3.0.30)
 
