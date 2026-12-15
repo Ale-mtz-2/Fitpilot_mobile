@@ -6,7 +6,11 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.health.connect.client.HealthConnectClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.aggregate.AggregationResult
@@ -42,7 +46,11 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
@@ -80,6 +88,10 @@ class FitpilotHealthModule : Module() {
   // en "Conectando…" para siempre aunque el usuario sí haya concedido los permisos.
   @Volatile
   private var pendingPermissionRequest: CompletableDeferred<Set<String>>? = null
+
+  // Scope del vigilante de ciclo de vida de la petición de permisos (ver más abajo).
+  // Vive lo que viva el módulo (proceso), sin cancelar al destruirse una Activity.
+  private val resumeWatcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   // Permisos que alimentan métricas. Su ausencia se refleja en `missing` y la UI ofrece
   // completarlos.
@@ -305,7 +317,44 @@ class FitpilotHealthModule : Module() {
     }
 
     Log.d(TAG, "health permissions request launched missing=${missing.size}")
-    deferred.await()
+
+    // Vigilante por ciclo de vida: en API 37 el resultado nunca llega a los callbacks
+    // de Expo/RN (la cadena de onActivityResult no se ejecuta pese a que el framework
+    // entrega el resultado), así que el deferred puede quedar suspendido para siempre
+    // aunque el diálogo ya se cerró. Al volver la Activity a primer plano
+    // (ON_PAUSE→ON_RESUME, es decir, el diálogo ya terminó) y tras una gracia para
+    // que gane la vía nativa sana, se despierta la petición con vacío; el
+    // permissionStatus posterior vuelve a preguntarle al sistema, así que conceder,
+    // denegar o cancelar resuelven todos pronto y con el estado real.
+    val hostActivity = appContext.currentActivity as? ComponentActivity
+    val resumeObserver = object : LifecycleEventObserver {
+      private var sawPause = false
+
+      override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+        when (event) {
+          Lifecycle.Event.ON_PAUSE -> sawPause = true
+          Lifecycle.Event.ON_RESUME -> {
+            if (!sawPause) return
+            sawPause = false
+            resumeWatcherScope.launch {
+              delay(1_200)
+              if (pendingPermissionRequest === deferred) {
+                Log.d(TAG, "health permissions resume watcher completing pending request")
+                completePendingPermissionRequest(emptySet())
+              }
+            }
+          }
+          Lifecycle.Event.ON_DESTROY -> source.lifecycle.removeObserver(this)
+          else -> Unit
+        }
+      }
+    }
+    hostActivity?.lifecycle?.addObserver(resumeObserver)
+    try {
+      deferred.await()
+    } finally {
+      hostActivity?.lifecycle?.removeObserver(resumeObserver)
+    }
     Log.d(TAG, "health permissions request finished")
   }
 
