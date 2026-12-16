@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Platform,
   StyleSheet,
   Switch,
@@ -129,6 +130,18 @@ export default function ConnectedHealthScreen() {
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  // Al volver de Health Connect (diálogo de permisos o los ajustes de la app) la pantalla
+  // relee el dispositivo: sin esto, los permisos concedidos fuera de FitPilot se quedaban
+  // pintados como "sin conceder" hasta remontar la pantalla.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void load();
+      }
+    });
+    return () => subscription.remove();
   }, [load]);
 
   const permissionRows = useMemo(() => {
