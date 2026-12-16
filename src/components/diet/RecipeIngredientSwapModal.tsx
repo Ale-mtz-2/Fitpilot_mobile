@@ -15,6 +15,7 @@ import { Button } from '../common';
 import { borderRadius, fontSize, spacing } from '../../constants/colors';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
 import type { ClientDietFoodRow, ClientDietIngredientRow, ClientFoodSwapCandidate } from '../../types';
+import { formatDietPortionGrams } from '../../utils/dietPortions';
 
 interface RecipeIngredientSwapModalProps {
   visible: boolean;
@@ -41,11 +42,7 @@ const formatBaseServing = (food: ClientFoodSwapCandidate) => {
     return 'Porcion base no disponible';
   }
 
-  const value = Number.isInteger(food.baseServingSize)
-    ? `${food.baseServingSize}`
-    : `${Number(food.baseServingSize.toFixed(1))}`;
-
-  return `${value} ${food.baseUnit || 'g'}`;
+  return `${formatDietPortionGrams(food.baseServingSize)} ${food.baseUnit || 'g'}`;
 };
 
 const formatPreviewNumber = (value: number | null) => {
@@ -53,7 +50,7 @@ const formatPreviewNumber = (value: number | null) => {
     return null;
   }
 
-  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  return formatDietPortionGrams(value);
 };
 
 const formatPreviewKcal = (value: number | null) => {
