@@ -123,13 +123,26 @@ const applyUpdatedMenuToWeekDays = (
   updatedMenu: ClientDietMenu,
 ): ClientDietWeekDay[] =>
   days.map((day) => {
-    if (!day.menuOptions.some((menu) => menu.menuId === updatedMenu.menuId)) {
+    const hasMenuOption = day.menuOptions.some((menu) => menu.menuId === updatedMenu.menuId);
+    // The visible menu is resolved from rotationMenuOptions when it matches the
+    // persisted menu, so a swap must update that copy too or the day keeps
+    // showing the food before the exchange.
+    const hasRotationOption = day.rotationMenuOptions.some(
+      (menu) => menu.menuId === updatedMenu.menuId,
+    );
+
+    if (!hasMenuOption && !hasRotationOption) {
       return day;
     }
 
     return {
       ...day,
-      menuOptions: day.menuOptions.map((menu) => mergeUpdatedMenu(menu, updatedMenu)),
+      menuOptions: hasMenuOption
+        ? day.menuOptions.map((menu) => mergeUpdatedMenu(menu, updatedMenu))
+        : day.menuOptions,
+      rotationMenuOptions: hasRotationOption
+        ? day.rotationMenuOptions.map((menu) => mergeUpdatedMenu(menu, updatedMenu))
+        : day.rotationMenuOptions,
     };
   });
 
