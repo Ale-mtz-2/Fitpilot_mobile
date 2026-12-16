@@ -1,5 +1,7 @@
 # Plan de depuración: pantalla congelada al conceder permisos de Health Connect (Android)
 
+> **Estado: completado el 2026-12-15.** Se conserva como registro histórico y plantilla de depuración (reproducción A/B en emulador, trucos de logcat/ciclo de vida y entorno de build). El diagnóstico quedó **refutado tal cual** (H1: no hubo destrucción/recreación de la Activity; la cadena de `onActivityResult` nunca llega al registro de Expo en API 37) y el problema se resolvió con el arreglo del §2 más el vigilante de ciclo de vida. Resultados completos en [`informe-health-connect.md`](informe-health-connect.md).
+
 > Caso origen: el 2026-12-15, en la cuenta de Laura Torres Camarillo (usuario 13 en
 > producción), al configurar los permisos de Health Connect en Android la pantalla se quedó
 > congelada como si los permisos no se hubieran activado, aunque sí se activaron.
