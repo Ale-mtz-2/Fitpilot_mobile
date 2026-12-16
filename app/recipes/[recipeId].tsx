@@ -40,6 +40,7 @@ import type {
   ClientDietRecipeDetail,
   ClientFoodSwapCandidate,
 } from '../../src/types';
+import { formatDietPortionGrams } from '../../src/utils/dietPortions';
 import { parseDietRecipeMenuContext } from '../../src/utils/dietRecipeRoute';
 import { getRecipeRichTextBlocks } from '../../src/utils/recipeRichText';
 import { isYouTubeUrl } from '../../src/utils/exerciseTechnique';
@@ -59,7 +60,7 @@ const formatMeasureValue = (value: number | null, suffix: string) => {
     return null;
   }
 
-  return `${Number.isInteger(value) ? value : Number(value.toFixed(2))} ${suffix}`;
+  return `${formatDietPortionGrams(value)} ${suffix}`;
 };
 
 const METRIC_MEASURE_PATTERN = /(^|\s)(g|gr|gramo|gramos|kg|kilo|kilos|ml|mililitro|mililitros|l|litro|litros)$/i;
