@@ -1,4 +1,4 @@
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import FitpilotHealth, {
   type FitpilotHealthAvailability,
   type FitpilotHealthSnapshot,
@@ -145,6 +145,102 @@ let healthConnectChangesToken: string | null = null;
 // HealthKit a la vez cuelga a iOS (no invoca el completion), así que serializamos.
 let permissionRequestInFlight: Promise<FitpilotHealthPermissionStatus> | null = null;
 
+// --- Recuperación si el resultado del diálogo de Health Connect se pierde -----------------
+// En Android la petición nativa espera el activity result del diálogo del sistema. Si el
+// sistema destruyó/recreó la Activity mientras el diálogo estaba abierto (presión de
+// memoria, OEM agresivos), ese resultado nunca llega a la corrutina suspendida y la promesa
+// nativa no se resuelve jamás: la UI se quedaba en "Conectando…" para siempre aunque el
+// usuario sí hubiera concedido los permisos. Los permisos concedidos quedan en el sistema,
+// así que al volver a primer plano basta con volver a preguntar antes de rendirse, y como
+// último recurso resolver con lo que el sistema diga ahora (aunque sea "ninguno", que es lo
+// que la UI ya sabe mostrar con su botón de reintento). Solo aplica a Android: en iOS la hoja
+// de HealthKit resuelve siempre y su `granted` significa "tipos respondidos", no concedidos.
+const PERMISSION_REQUEST_FOREGROUND_GRACE_MS = 1_500;
+const PERMISSION_REQUEST_TIMEOUT_MS = 120_000;
+
+const requestNativePermissionsWithRecovery =
+  (): Promise<FitpilotHealthPermissionStatus> => {
+    if (Platform.OS !== 'android') {
+      return FitpilotHealth.requestPermissions();
+    }
+
+    const nativePromise = FitpilotHealth.requestPermissions();
+    // Si la recuperación gana la carrera, el desenlace tardío del nativo se ignora; sin este
+    // catch, un rechazo tardío quedaría como unhandled rejection.
+    nativePromise.catch(() => undefined);
+
+    return new Promise<FitpilotHealthPermissionStatus>((resolve, reject) => {
+      let settled = false;
+      let graceTimer: ReturnType<typeof setTimeout> | null = null;
+      let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const cleanup = () => {
+        if (graceTimer) {
+          clearTimeout(graceTimer);
+          graceTimer = null;
+        }
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer);
+          timeoutTimer = null;
+        }
+        subscription.remove();
+      };
+
+      const settleResolve = (status: FitpilotHealthPermissionStatus) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        resolve(status);
+      };
+
+      const settleReject = (error: unknown) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+
+      nativePromise.then(settleResolve, settleReject);
+
+      const subscription = AppState.addEventListener('change', (state) => {
+        if (state !== 'active' || settled || graceTimer) {
+          return;
+        }
+        // Gracia: al cerrarse el diálogo normal, el nativo resuelve en milisegundos. Solo si
+        // sigue sin resolver pasado este margen se le pregunta al sistema directamente.
+        graceTimer = setTimeout(async () => {
+          graceTimer = null;
+          if (settled) {
+            return;
+          }
+          try {
+            const freshStatus = await FitpilotHealth.getGrantedPermissions();
+            if (freshStatus.granted.length) {
+              settleResolve(freshStatus);
+            }
+          } catch {
+            // Sin respuesta del sistema: se sigue esperando al nativo (o al timeout).
+          }
+        }, PERMISSION_REQUEST_FOREGROUND_GRACE_MS);
+      });
+
+      timeoutTimer = setTimeout(async () => {
+        if (settled) {
+          return;
+        }
+        try {
+          settleResolve(await FitpilotHealth.getGrantedPermissions());
+        } catch (error) {
+          settleReject(error);
+        }
+      }, PERMISSION_REQUEST_TIMEOUT_MS);
+    });
+  };
+
 export const connectedHealthService = {
   isAvailable: (): Promise<FitpilotHealthAvailability> =>
     FitpilotHealth.isAvailable(),
@@ -153,7 +249,7 @@ export const connectedHealthService = {
     // Serializado: si ya hay una solicitud en vuelo, las llamadas concurrentes comparten
     // la misma promesa en lugar de intentar presentar una segunda hoja de HealthKit.
     if (!permissionRequestInFlight) {
-      permissionRequestInFlight = FitpilotHealth.requestPermissions().finally(() => {
+      permissionRequestInFlight = requestNativePermissionsWithRecovery().finally(() => {
         permissionRequestInFlight = null;
       });
     }

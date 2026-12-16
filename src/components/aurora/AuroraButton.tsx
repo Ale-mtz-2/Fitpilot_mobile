@@ -29,6 +29,8 @@ type AuroraButtonProps = {
   icon?: AuroraIconName;
   /** A rounded badge with an icon at the far end; the label stays centred. */
   badgeIcon?: AuroraIconName;
+  /** A number in a small pill after the label, such as how many values a form will save. */
+  count?: number;
   /** A dashed edge, for «add one more». Only with `outline`. */
   dashed?: boolean;
   loading?: boolean;
@@ -55,6 +57,7 @@ export const AuroraButton = ({
   height = 52,
   icon,
   badgeIcon,
+  count,
   dashed = false,
   loading = false,
   disabled = false,
@@ -137,6 +140,13 @@ export const AuroraButton = ({
           >
             {label}
           </Text>
+          {count ? (
+            <View style={[styles.count, { backgroundColor: !isSolid ? aurora.surface3 : aurora.isDark ? 'rgba(11, 8, 32, 0.16)' : 'rgba(255, 255, 255, 0.88)' }]}>
+              <Text style={[styles.countText, auroraFont('extrabold'), { color: !isSolid ? (colors?.ink ?? aurora.text) : aurora.isDark ? aurora.onTone : solidColors.gradient[0] }]}>
+                {count}
+              </Text>
+            </View>
+          ) : null}
         </View>
         {badgeIcon ? (
           <View style={styles.badge}>
@@ -221,6 +231,18 @@ export const AuroraIconButton = ({
 };
 
 const styles = StyleSheet.create({
+  count: {
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: 7,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: {
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
   button: {
     alignSelf: 'stretch',
   },

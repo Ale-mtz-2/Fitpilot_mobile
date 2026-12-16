@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Platform,
@@ -10,17 +10,29 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
-import { Card, LoadingSpinner } from '../../src/components/common';
+import Svg, { Circle, Defs, Line, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
+import {
+  AuroraBackdrop,
+  AuroraButton,
+  AuroraCallout,
+  AuroraCard,
+  AuroraChip,
+  AuroraDateField,
+  AuroraDetailHeader,
+  AuroraSectionCard,
+  IconBadge,
+} from '../../src/components/aurora';
+import { toSvgId } from '../../src/components/aurora/AuroraBackdrop';
+import { LoadingSpinner } from '../../src/components/common';
 import { CalendarDatePickerModal } from '../../src/components/calendar';
-import { borderRadius, fontSize, spacing } from '../../src/constants/colors';
 import { getMeasurementProgressMetricConfig } from '../../src/constants/measurements';
 import { listMyMeasurements } from '../../src/services/measurements';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../src/theme';
+import { auroraFont, auroraType, useAurora, type AuroraTokens } from '../../src/theme/aurora';
 import type { ApiError, MeasurementHistoryItem } from '../../src/types';
 import {
   formatMeasurementDate,
@@ -63,23 +75,23 @@ const getTotalChangeColor = (
   totalChange: number | null,
   metricKey: string | undefined,
   weightChangePreference: MeasurementChangePreference,
-  theme: AppTheme,
+  aurora: AuroraTokens,
 ) => {
   if (totalChange === null || totalChange === 0) {
-    return theme.colors.textMuted;
+    return aurora.muted;
   }
 
   if (metricKey !== 'weight_kg') {
-    return totalChange > 0 ? theme.colors.primary : theme.colors.success;
+    return totalChange > 0 ? aurora.tones.blue.tone : aurora.tones.emerald.tone;
   }
 
   if (weightChangePreference === 'neutral') {
-    return theme.colors.primary;
+    return aurora.tones.violet.tone;
   }
 
   const isGoodChange =
     weightChangePreference === 'decrease' ? totalChange < 0 : totalChange > 0;
-  return isGoodChange ? theme.colors.success : theme.colors.warning;
+  return isGoodChange ? aurora.tones.emerald.tone : aurora.tones.amber.tone;
 };
 
 const HISTORY_PAGE_SIZE = 20;
@@ -172,8 +184,12 @@ const buildAreaPath = (points: ChartPoint[], baselineY: number) => {
 export function MeasurementProgressScreen({
   metricKey = 'weight_kg',
 }: MeasurementProgressScreenProps) {
-  const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
+  const violet = aurora.tones.violet;
+  const insets = useSafeAreaInsets();
+  const rawGradientId = useId();
+  const fillGradientId = toSvgId(rawGradientId);
+  const lineGradientId = toSvgId(`${rawGradientId}-line`);
   const metricConfig = useMemo(
     () => getMeasurementProgressMetricConfig(metricKey),
     [metricKey],
@@ -532,7 +548,7 @@ export function MeasurementProgressScreen({
     totalChange,
     metricConfig?.key,
     weightChangePreference,
-    theme,
+    aurora,
   );
 
   const linePath = buildMonotonePath(chartPoints);
@@ -549,68 +565,72 @@ export function MeasurementProgressScreen({
 
   const metricsCards = (
     <>
-      <View style={[styles.metricCard, isLandscape ? styles.metricCardLandscape : null]}>
-        <Text style={styles.metricLabel}>Actual</Text>
-        <Text style={styles.metricValue}>
-          {latestPoint ? formatMeasurementNumber(latestPoint.value, metricValueDecimals) : '--'}{unitSuffix}
+      <AuroraCard elevated style={[styles.metricCard, isLandscape ? styles.metricCardLandscape : null]}>
+        <Text style={[auroraType.label, { color: aurora.faint }]}>Actual</Text>
+        <Text style={[auroraType.number, styles.metricValue, { color: aurora.text }]}>
+          {latestPoint ? formatMeasurementNumber(latestPoint.value, metricValueDecimals) : '--'}
+          <Text style={[auroraFont('semibold'), styles.metricUnit, { color: aurora.faint }]}>{unitSuffix}</Text>
         </Text>
-        <Text style={styles.metricHint}>{latestPoint?.fullDate ?? 'Sin fecha'}</Text>
-      </View>
+        <Text style={[auroraType.caption, styles.metricHint, { color: aurora.faint }]}>
+          {latestPoint?.fullDate ?? 'Sin fecha'}
+        </Text>
+      </AuroraCard>
 
-      <View style={[styles.metricCard, isLandscape ? styles.metricCardLandscape : null]}>
-        <Text style={styles.metricLabel}>Cambio total</Text>
-        <Text style={[styles.metricValue, { color: changeDirectionColor }]}>
+      <AuroraCard elevated style={[styles.metricCard, isLandscape ? styles.metricCardLandscape : null]}>
+        <Text style={[auroraType.label, { color: aurora.faint }]}>Cambio total</Text>
+        <Text style={[auroraType.number, styles.metricValue, { color: changeDirectionColor }]}>
           {changeLabel}
         </Text>
-        <Text style={styles.metricHint}>
+        <Text style={[auroraType.caption, styles.metricHint, { color: aurora.faint }]}>
           {filteredRecords.length} {filteredRecords.length === 1 ? 'registro' : 'registros'}
         </Text>
-      </View>
+      </AuroraCard>
 
       {selectedPoint ? (
-        <View
+        <LinearGradient
+          colors={violet.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           style={[
             styles.metricCard,
             styles.selectedMetricCard,
             isLandscape ? styles.metricCardLandscape : null,
           ]}
         >
-          <Text style={styles.metricLabel}>Registro seleccionado</Text>
-          <Text style={styles.selectedMetricValue}>
+          <Text style={[auroraType.label, styles.selectedCaption, { color: aurora.onTone }]}>
+            Registro seleccionado
+          </Text>
+          <Text style={[auroraFont('extrabold'), styles.selectedMetricValue, { color: aurora.onTone }]}>
             {formatMeasurementNumber(selectedPoint.value, metricValueDecimals)}{unitSuffix}
           </Text>
-          <Text style={styles.selectedMetricHint}>{selectedPoint.dateTimeLabel}</Text>
-        </View>
+          <Text style={[auroraType.caption, styles.selectedCaption, { color: aurora.onTone }]}>
+            {selectedPoint.dateTimeLabel}
+          </Text>
+        </LinearGradient>
       ) : null}
     </>
   );
 
   if (!metricConfig) {
     return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable
-            style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}
-            onPress={() => router.back()}
-          >
-            <Ionicons name="arrow-back" size={22} color={theme.colors.textPrimary} />
-          </Pressable>
-
-          <View style={styles.headerCopy}>
-            <Text style={styles.title}>Progreso no disponible</Text>
-            <Text style={styles.subtitle}>
-              La medida seleccionada no tiene una vista de progreso configurada.
-            </Text>
-          </View>
-        </View>
-
+      <SafeAreaView style={[styles.container, { backgroundColor: aurora.ground }]} edges={['top']}>
+        <AuroraBackdrop width={width} height={Math.max(600, height * 0.8) + insets.top} palette="body" />
+        <AuroraDetailHeader
+          title="Progreso no disponible"
+          eyebrow="Medidas"
+          subtitle="La medida seleccionada no tiene una vista de progreso configurada."
+          tone="violet"
+          onBack={() => router.back()}
+        />
         <View style={styles.scrollContent}>
-          <Card style={styles.errorCard}>
-            <Text style={styles.errorTitle}>No fue posible abrir esta medición</Text>
-            <Text style={styles.errorText}>
+          <AuroraCard elevated style={styles.errorCard}>
+            <Text style={[auroraType.headline, { color: aurora.text }]}>
+              No fue posible abrir esta medición
+            </Text>
+            <Text style={[auroraType.body, styles.errorText, { color: aurora.muted }]}>
               Regresa a la pantalla anterior y selecciona una medida compatible.
             </Text>
-          </Card>
+          </AuroraCard>
         </View>
       </SafeAreaView>
     );
@@ -620,47 +640,50 @@ export function MeasurementProgressScreen({
     return <LoadingSpinner fullScreen text={`Cargando progreso de ${metricLabelLower}...`} />;
   }
 
+  const backdropHeight = Math.max(600, height * 0.8) + insets.top;
+
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Pressable
-          style={({ pressed }) => [styles.backButton, pressed ? styles.pressed : null]}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="arrow-back" size={22} color={theme.colors.textPrimary} />
-        </Pressable>
-
-        <View style={styles.headerCopy}>
-          <Text style={styles.title}>{metricTitle}</Text>
-          <Text style={styles.subtitle}>{metricSubtitle}</Text>
-        </View>
-
-        <Pressable
-          onPress={() => setAutoRotationEnabled((currentValue) => !currentValue)}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: autoRotationEnabled }}
-          accessibilityLabel="Auto rotacion"
-          style={({ pressed }) => [
-            styles.autoButton,
-            autoRotationEnabled ? styles.autoButtonActive : null,
-            pressed ? styles.pressed : null,
-          ]}
-        >
-          <Ionicons
-            name="phone-landscape-outline"
-            size={16}
-            color={autoRotationEnabled ? theme.colors.surface : theme.colors.textSecondary}
-          />
-          <Text
-            style={[
-              styles.autoButtonText,
-              autoRotationEnabled ? styles.autoButtonTextActive : null,
+    <SafeAreaView style={[styles.container, { backgroundColor: aurora.ground }]} edges={['top']}>
+      <AuroraBackdrop width={width} height={backdropHeight} palette="body" />
+      <AuroraDetailHeader
+        eyebrow={`Medidas · ${metricLabel}`}
+        title={metricTitle}
+        subtitle={metricSubtitle}
+        tone="violet"
+        titleSize={25}
+        onBack={() => router.back()}
+        accessory={
+          <Pressable
+            onPress={() => setAutoRotationEnabled((currentValue) => !currentValue)}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: autoRotationEnabled }}
+            accessibilityLabel="Auto rotacion"
+            style={({ pressed }) => [
+              styles.autoButton,
+              {
+                backgroundColor: autoRotationEnabled ? violet.tone : aurora.surface2,
+                borderColor: autoRotationEnabled ? violet.tone : aurora.border,
+              },
+              pressed ? styles.pressed : null,
             ]}
           >
-            Auto
-          </Text>
-        </Pressable>
-      </View>
+            <Ionicons
+              name="phone-landscape-outline"
+              size={16}
+              color={autoRotationEnabled ? aurora.onTone : aurora.muted}
+            />
+            <Text
+              style={[
+                auroraFont('bold'),
+                styles.autoButtonText,
+                { color: autoRotationEnabled ? aurora.onTone : aurora.muted },
+              ]}
+            >
+              Auto
+            </Text>
+          </Pressable>
+        }
+      />
 
       <ScrollView
         style={styles.scrollView}
@@ -670,39 +693,46 @@ export function MeasurementProgressScreen({
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => void loadMeasurements({ refresh: true })}
-            tintColor={theme.colors.primary}
+            tintColor={violet.tone}
           />
         }
       >
         {!canUseAutoRotation ? (
-          <Card style={styles.inlineNotice}>
-            <Text style={styles.noticeText}>
-              Este build no permite landscape todavía. Auto se mantendrá en vertical hasta que recompiles la app.
-            </Text>
-          </Card>
+          <AuroraCallout
+            tone="amber"
+            icon="warning-outline"
+            text="Este build no permite landscape todavía. Auto se mantendrá en vertical hasta que recompiles la app."
+            style={styles.inlineNotice}
+          />
         ) : null}
 
         {error ? (
-          <Card style={styles.errorCard}>
-            <Text style={styles.errorTitle}>No fue posible cargar el progreso de {metricLabelLower}</Text>
-            <Text style={styles.errorText}>{error}</Text>
-            <Pressable
-              style={({ pressed }) => [styles.retryButton, pressed ? styles.pressed : null]}
+          <AuroraCard elevated style={styles.errorCard}>
+            <Text style={[auroraType.headline, { color: aurora.text }]}>
+              No fue posible cargar el progreso de {metricLabelLower}
+            </Text>
+            <Text style={[auroraType.body, styles.errorText, { color: aurora.muted }]}>{error}</Text>
+            <AuroraButton
+              label="Reintentar"
+              variant="soft"
+              tone="violet"
+              height={44}
               onPress={() => void loadMeasurements()}
-            >
-              <Text style={styles.retryButtonText}>Reintentar</Text>
-            </Pressable>
-          </Card>
+              style={styles.retryButton}
+            />
+          </AuroraCard>
         ) : null}
 
         {!error && allRecords.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <Ionicons name={metricIconName} size={40} color={theme.colors.iconMuted} />
-            <Text style={styles.emptyTitle}>Todavía no hay registros de {metricLabelLower}</Text>
-            <Text style={styles.emptyText}>
+          <AuroraCard elevated style={styles.emptyCard}>
+            <IconBadge icon={metricIconName} tone="violet" size={48} />
+            <Text style={[auroraType.title, styles.emptyTitle, { color: aurora.text }]}>
+              Todavía no hay registros de {metricLabelLower}
+            </Text>
+            <Text style={[auroraType.body, styles.emptyText, { color: aurora.muted }]}>
               En cuanto existan registros válidos de {metricLabelLower}, aquí vas a poder revisar la evolución completa.
             </Text>
-          </Card>
+          </AuroraCard>
         ) : (
           <>
             {isLandscape ? (
@@ -721,70 +751,103 @@ export function MeasurementProgressScreen({
               </View>
             )}
 
-            <Card style={styles.chartCard}>
-              <View style={styles.rangeSection}>
-                <View style={styles.rangeChipsRow}>
-                  {RANGE_OPTIONS.map((option) => {
-                    const isActive = rangePreset === option.key;
+            <View style={styles.rangeSection}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.rangeChipsRow}
+                accessible
+                accessibilityLabel="Rango"
+              >
+                {RANGE_OPTIONS.map((option) => {
+                  const isActive = rangePreset === option.key;
 
-                    return (
-                      <Pressable
-                        key={option.key}
-                        onPress={() => handleSelectRangePreset(option.key)}
-                        style={({ pressed }) => [
-                          styles.rangeChip,
-                          isActive ? styles.rangeChipActive : null,
-                          pressed ? styles.pressed : null,
+                  return (
+                    <Pressable
+                      key={option.key}
+                      onPress={() => handleSelectRangePreset(option.key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      style={({ pressed }) => [
+                        styles.rangeChip,
+                        {
+                          backgroundColor: isActive ? violet.tone : aurora.surface,
+                          borderColor: isActive ? violet.tone : aurora.borderStrong,
+                        },
+                        pressed ? styles.pressed : null,
+                      ]}
+                    >
+                      {isActive ? (
+                        <LinearGradient
+                          colors={violet.gradient}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={StyleSheet.absoluteFill}
+                        />
+                      ) : null}
+                      <Text
+                        style={[
+                          auroraFont(isActive ? 'extrabold' : 'bold'),
+                          styles.rangeChipText,
+                          { color: isActive ? aurora.onTone : aurora.text },
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.rangeChipText,
-                            isActive ? styles.rangeChipTextActive : null,
-                          ]}
-                        >
-                          {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                        {option.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {rangePreset === 'custom' ? (
+                <View style={styles.customRangeRow}>
+                  <AuroraDateField
+                    label="Desde"
+                    value={formatRangeDate(customStartDate)}
+                    onPress={() => openCalendar('start')}
+                    tone="violet"
+                    style={styles.dateField}
+                  />
+                  <AuroraDateField
+                    label="Hasta"
+                    value={formatRangeDate(customEndDate)}
+                    onPress={() => openCalendar('end')}
+                    tone="violet"
+                    style={styles.dateField}
+                  />
                 </View>
+              ) : null}
+            </View>
 
-                {rangePreset === 'custom' ? (
-                  <View style={styles.customRangeRow}>
-                    <Pressable
-                      onPress={() => openCalendar('start')}
-                      style={({ pressed }) => [styles.dateButton, pressed ? styles.pressed : null]}
-                    >
-                      <Ionicons name="calendar-outline" size={16} color={theme.colors.icon} />
-                      <View style={styles.dateButtonText}>
-                        <Text style={styles.dateButtonLabel}>Desde</Text>
-                        <Text style={styles.dateButtonValue}>{formatRangeDate(customStartDate)}</Text>
-                      </View>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => openCalendar('end')}
-                      style={({ pressed }) => [styles.dateButton, pressed ? styles.pressed : null]}
-                    >
-                      <Ionicons name="calendar-outline" size={16} color={theme.colors.icon} />
-                      <View style={styles.dateButtonText}>
-                        <Text style={styles.dateButtonLabel}>Hasta</Text>
-                        <Text style={styles.dateButtonValue}>{formatRangeDate(customEndDate)}</Text>
-                      </View>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </View>
-
+            <AuroraSectionCard
+              title="Tendencia"
+              description="Evolución de tus registros en el rango elegido."
+              accessory={
+                <View
+                  style={[
+                    styles.chipPill,
+                    { backgroundColor: aurora.surface2, borderColor: aurora.border },
+                  ]}
+                >
+                  <Ionicons name="phone-landscape-outline" size={13} color={aurora.muted} />
+                  <Text style={[auroraFont('bold'), styles.chipPillText, { color: aurora.muted }]}>
+                    Gira para ampliar
+                  </Text>
+                </View>
+              }
+            >
               <View style={styles.chartLegend}>
-                <View>
-                  <Text style={styles.legendLabel}>Máximo</Text>
-                  <Text style={styles.legendValue}>{maxLabel}{unitSuffix}</Text>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: violet.tone }]} />
+                  <Text style={[auroraFont('semibold'), styles.legendText, { color: aurora.faint }]}>
+                    Máximo <Text style={{ color: aurora.text }}>{maxLabel}{unitSuffix}</Text>
+                  </Text>
                 </View>
-                <View style={styles.legendRight}>
-                  <Text style={styles.legendLabel}>Mínimo</Text>
-                  <Text style={styles.legendValue}>{minLabel}{unitSuffix}</Text>
+                <View style={styles.legendItem}>
+                  <View style={[styles.legendDot, styles.legendDotRing, { borderColor: violet.tone }]} />
+                  <Text style={[auroraFont('semibold'), styles.legendText, { color: aurora.faint }]}>
+                    Mínimo <Text style={{ color: aurora.text }}>{minLabel}{unitSuffix}</Text>
+                  </Text>
                 </View>
               </View>
 
@@ -793,18 +856,22 @@ export function MeasurementProgressScreen({
                   <View style={styles.chartWrapper} onLayout={handleChartLayout}>
                     <Svg width={chartWidth} height={CHART_HEIGHT}>
                       <Defs>
-                        <LinearGradient id="weightFill" x1="0" y1="0" x2="0" y2="1">
+                        <SvgGradient id={fillGradientId} x1="0" y1="0" x2="0" y2="1">
                           <Stop
-                            offset="0%"
-                            stopColor={theme.colors.primary}
-                            stopOpacity={theme.isDark ? '0.32' : '0.25'}
+                            offset="0"
+                            stopColor={violet.tone}
+                            stopOpacity={aurora.isDark ? '0.32' : '0.25'}
                           />
                           <Stop
-                            offset="100%"
-                            stopColor={theme.colors.primary}
-                            stopOpacity={theme.isDark ? '0.06' : '0.02'}
+                            offset="1"
+                            stopColor={violet.tone}
+                            stopOpacity={aurora.isDark ? '0.06' : '0.02'}
                           />
-                        </LinearGradient>
+                        </SvgGradient>
+                        <SvgGradient id={lineGradientId} x1="0" y1="0" x2="1" y2="0">
+                          <Stop offset="0" stopColor={violet.tone} />
+                          <Stop offset="1" stopColor={violet.tone2} />
+                        </SvgGradient>
                       </Defs>
 
                       {Array.from({ length: GRID_LINES }).map((_, index) => {
@@ -819,20 +886,20 @@ export function MeasurementProgressScreen({
                             y1={y}
                             x2={chartWidth - CHART_HORIZONTAL_PADDING}
                             y2={y}
-                            stroke={theme.colors.border}
+                            stroke={aurora.border}
                             strokeDasharray="4 8"
                             strokeWidth={1}
                           />
                         );
                       })}
 
-                      {areaPath ? <Path d={areaPath} fill="url(#weightFill)" /> : null}
+                      {areaPath ? <Path d={areaPath} fill={`url(#${fillGradientId})`} /> : null}
 
                       {linePath ? (
                         <Path
                           d={linePath}
                           fill="none"
-                          stroke={theme.colors.primary}
+                          stroke={`url(#${lineGradientId})`}
                           strokeWidth={3}
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -842,12 +909,7 @@ export function MeasurementProgressScreen({
                       {chartPoints.map((point, index) => (
                         <React.Fragment key={point.id}>
                           {selectedPoint?.id === point.id ? (
-                            <Circle
-                              cx={point.x}
-                              cy={point.y}
-                              r={10}
-                              fill={theme.isDark ? 'rgba(96, 165, 250, 0.22)' : 'rgba(59, 130, 246, 0.14)'}
-                            />
+                            <Circle cx={point.x} cy={point.y} r={10} fill={violet.soft} />
                           ) : null}
                           <Circle
                             cx={point.x}
@@ -868,10 +930,10 @@ export function MeasurementProgressScreen({
                             }
                             fill={
                               selectedPoint?.id === point.id || index === chartPoints.length - 1
-                                ? theme.colors.primary
-                                : theme.colors.surface
+                                ? violet.tone
+                                : aurora.surface
                             }
-                            stroke={theme.colors.primary}
+                            stroke={violet.tone}
                             strokeWidth={2}
                             onPress={() => setSelectedPointId(point.id)}
                           />
@@ -882,81 +944,127 @@ export function MeasurementProgressScreen({
 
                   <View style={styles.axisLabels}>
                     <View style={styles.axisLabelGroup}>
-                      <Text style={styles.axisLabelCaption}>Inicio</Text>
-                      <Text style={styles.axisLabelText}>{firstPoint?.label ?? '--'}</Text>
+                      <Text style={[auroraType.label, { color: aurora.faint }]}>Inicio</Text>
+                      <Text style={[auroraFont('bold'), styles.axisLabelText, { color: aurora.text }]}>
+                        {firstPoint?.label ?? '--'}
+                      </Text>
                     </View>
                     <View style={[styles.axisLabelGroup, styles.axisLabelGroupRight]}>
-                      <Text style={styles.axisLabelCaption}>Actual</Text>
-                      <Text style={styles.axisLabelText}>{latestPoint?.label ?? '--'}</Text>
+                      <Text style={[auroraType.label, { color: aurora.faint }]}>Actual</Text>
+                      <Text style={[auroraFont('bold'), styles.axisLabelText, { color: aurora.text }]}>
+                        {latestPoint?.label ?? '--'}
+                      </Text>
                     </View>
                   </View>
 
                   {filteredRecords.length === 1 ? (
-                    <Text style={styles.singlePointHint}>
-                      Necesitas una segunda medición para ver una tendencia completa.
-                    </Text>
+                    <AuroraCallout
+                      tone="amber"
+                      icon="information-circle-outline"
+                      text="Necesitas una segunda medición para ver una tendencia completa."
+                      style={styles.singlePointHint}
+                    />
                   ) : null}
                 </>
               ) : (
                 <View style={styles.filteredEmptyState}>
-                  <Ionicons name="calendar-outline" size={28} color={theme.colors.iconMuted} />
-                  <Text style={styles.filteredEmptyTitle}>No hay registros en este rango</Text>
-                  <Text style={styles.filteredEmptyText}>
+                  <IconBadge icon="calendar-outline" tone="violet" size={40} />
+                  <Text style={[auroraType.headline, styles.filteredEmptyTitle, { color: aurora.text }]}>
+                    No hay registros en este rango
+                  </Text>
+                  <Text style={[auroraType.body, styles.filteredEmptyText, { color: aurora.muted }]}>
                     Ajusta el periodo o selecciona fechas distintas para ver la gráfica.
                   </Text>
                 </View>
               )}
-            </Card>
+            </AuroraSectionCard>
 
-            <Card style={styles.listCard}>
-              <Text style={styles.sectionTitle}>Registros del rango</Text>
-              <Text style={styles.sectionDescription}>
-                Lista simple del periodo actual para revisar {metricLabelLower} y fecha de cada medición.
-              </Text>
-
+            <AuroraSectionCard
+              title="Registros del rango"
+              description={`Lista simple del periodo actual para revisar ${metricLabelLower} y fecha de cada medición.`}
+              accessory={
+                <AuroraChip
+                  label={`${filteredRecords.length} ${filteredRecords.length === 1 ? 'registro' : 'registros'}`}
+                />
+              }
+            >
               {listRecords.length > 0 ? (
                 <View style={styles.recordList}>
                   {listRecords.map((record) => {
                     const isSelected = selectedPoint?.id === record.id;
+                    const dateParts = record.label.split(' ');
+                    const tileDay = dateParts[0] && dateParts[0].length <= 2 ? dateParts[0] : '—';
+                    const tileMonth = dateParts[1] ?? '';
 
                     return (
                       <Pressable
                         key={record.id}
                         onPress={() => setSelectedPointId(record.id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                        accessibilityLabel={`${formatMeasurementNumber(record.value, 1)}${unitSuffix}, ${record.dateTimeLabel}`}
                         style={({ pressed }) => [
                           styles.recordRow,
-                          isSelected ? styles.recordRowSelected : null,
+                          {
+                            backgroundColor: isSelected ? violet.soft : aurora.surface2,
+                            borderColor: isSelected ? violet.line : aurora.border,
+                          },
                           pressed ? styles.pressed : null,
                         ]}
                       >
+                        <View
+                          style={[
+                            styles.recordDateTile,
+                            { backgroundColor: aurora.surface, borderColor: aurora.border },
+                          ]}
+                        >
+                          <Text style={[auroraFont('extrabold'), styles.recordMonth, { color: violet.ink }]}>
+                            {tileMonth}
+                          </Text>
+                          <Text style={[auroraFont('extrabold'), styles.recordDay, { color: aurora.text }]}>
+                            {tileDay}
+                          </Text>
+                        </View>
                         <View style={styles.recordCopy}>
-                          <Text style={styles.recordValue}>
+                          <Text style={[auroraFont('extrabold'), styles.recordValue, { color: aurora.text }]}>
                             {formatMeasurementNumber(record.value, 1)}{unitSuffix}
                           </Text>
-                          <Text style={styles.recordDate}>{record.dateTimeLabel}</Text>
+                          <Text style={[auroraType.caption, styles.recordDate, { color: aurora.faint }]}>
+                            {record.dateTimeLabel}
+                          </Text>
                           {record.notes ? (
-                            <Text style={styles.recordNote} numberOfLines={2}>
+                            <Text
+                              numberOfLines={2}
+                              style={[auroraType.caption, styles.recordNote, { color: aurora.muted }]}
+                            >
                               {record.notes}
                             </Text>
                           ) : null}
                         </View>
-                        <Ionicons
-                          name={isSelected ? 'radio-button-on-outline' : 'chevron-forward-outline'}
-                          size={18}
-                          color={isSelected ? theme.colors.primary : theme.colors.iconMuted}
-                        />
+                        <View
+                          style={[
+                            styles.recordState,
+                            { backgroundColor: isSelected ? violet.soft : aurora.surface3 },
+                          ]}
+                        >
+                          <Ionicons
+                            name={isSelected ? 'checkmark' : 'chevron-forward-outline'}
+                            size={16}
+                            color={isSelected ? violet.ink : aurora.faint}
+                          />
+                        </View>
                       </Pressable>
                     );
                   })}
                 </View>
               ) : (
                 <View style={styles.recordsEmpty}>
-                  <Text style={styles.filteredEmptyText}>
+                  <Text style={[auroraType.caption, { color: aurora.faint }]}>
                     No hay registros que mostrar en este periodo.
                   </Text>
                 </View>
               )}
-            </Card>
+            </AuroraSectionCard>
           </>
         )}
       </ScrollView>
@@ -979,145 +1087,73 @@ export default function WeightProgressScreen() {
   return <MeasurementProgressScreen metricKey="weight_kg" />;
 }
 
-const createStyles = (theme: AppTheme) => StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  headerCopy: {
-    flex: 1,
-  },
-  title: {
-    fontSize: fontSize['2xl'],
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
-  },
-  subtitle: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.sm,
-    color: theme.colors.textMuted,
   },
   autoButton: {
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
-    backgroundColor: theme.colors.surfaceAlt,
+    paddingHorizontal: 12,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  autoButtonActive: {
-    backgroundColor: theme.colors.primary,
-    borderColor: theme.colors.primary,
   },
   autoButtonText: {
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    color: theme.colors.textSecondary,
-  },
-  autoButtonTextActive: {
-    color: theme.colors.surface,
+    fontSize: 11,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
+    paddingHorizontal: 18,
+    paddingBottom: 32,
+    gap: 14,
   },
   inlineNotice: {
-    marginTop: spacing.sm,
-  },
-  noticeText: {
-    fontSize: fontSize.xs,
-    lineHeight: 18,
-    color: theme.colors.warning,
+    marginTop: 2,
   },
   errorCard: {
-    marginTop: spacing.sm,
-  },
-  errorTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
+    marginTop: 2,
   },
   errorText: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
-    fontSize: fontSize.sm,
-    color: theme.colors.textSecondary,
+    marginTop: 8,
+    marginBottom: 14,
+    lineHeight: 20,
   },
   retryButton: {
     alignSelf: 'flex-start',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: borderRadius.full,
-    backgroundColor: theme.colors.primary,
-  },
-  retryButtonText: {
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-    color: theme.colors.surface,
   },
   emptyCard: {
     alignItems: 'center',
-    paddingVertical: spacing.xl,
+    paddingVertical: 40,
+    gap: 10,
   },
   emptyTitle: {
-    marginTop: spacing.md,
-    fontSize: fontSize.xl,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
     textAlign: 'center',
   },
   emptyText: {
-    marginTop: spacing.sm,
-    fontSize: fontSize.sm,
-    lineHeight: 20,
     textAlign: 'center',
-    color: theme.colors.textMuted,
+    lineHeight: 20,
   },
   metricsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: 8,
   },
   metricsRowLandscape: {
     flexWrap: 'nowrap',
-    paddingRight: spacing.lg,
+    paddingRight: 18,
   },
   metricsRowLandscapeScroll: {
-    marginBottom: spacing.sm,
+    marginBottom: 2,
   },
   metricCard: {
     width: '48%',
     flexGrow: 1,
-    padding: spacing.md,
-    borderRadius: borderRadius.lg,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    padding: 16,
+    borderRadius: 22,
   },
   metricCardLandscape: {
     width: 220,
@@ -1125,129 +1161,100 @@ const createStyles = (theme: AppTheme) => StyleSheet.create({
     flexShrink: 0,
   },
   selectedMetricCard: {
-    borderWidth: 1,
-    borderColor: theme.colors.primaryBorder,
-    backgroundColor: theme.colors.primarySoft,
+    width: '100%',
+    flexBasis: '100%',
+    padding: 16,
+    borderRadius: 22,
   },
-  metricLabel: {
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    color: theme.colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+  selectedCaption: {
+    opacity: 0.85,
   },
   metricValue: {
-    marginTop: spacing.xs,
-    fontSize: fontSize['2xl'],
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
+    marginTop: 8,
+  },
+  metricUnit: {
+    fontSize: 15,
   },
   metricHint: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.xs,
-    color: theme.colors.textMuted,
+    marginTop: 8,
   },
   selectedMetricValue: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.xl,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
+    marginTop: 8,
+    fontSize: 22,
+    lineHeight: 27,
+    fontVariant: ['tabular-nums'],
   },
-  selectedMetricHint: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.xs,
-    lineHeight: 18,
-    color: theme.colors.textSecondary,
-  },
-  chartCard: {},
   rangeSection: {
-    marginBottom: spacing.md,
-    gap: spacing.sm,
+    gap: 10,
   },
   rangeChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: 6,
+    paddingBottom: 2,
   },
   rangeChip: {
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 9,
-    borderRadius: borderRadius.full,
-    backgroundColor: theme.colors.surfaceAlt,
+    height: 40,
+    paddingHorizontal: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  rangeChipActive: {
-    backgroundColor: theme.colors.primary,
-    borderColor: theme.colors.primary,
+    overflow: 'hidden',
   },
   rangeChipText: {
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    color: theme.colors.textSecondary,
-  },
-  rangeChipTextActive: {
-    color: theme.colors.surface,
+    fontSize: 13,
   },
   customRangeRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
+    gap: 8,
   },
-  dateButton: {
-    minWidth: 150,
+  dateField: {
+    flex: 1,
+    minWidth: 0,
+  },
+  chipPill: {
+    minHeight: 28,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: borderRadius.md,
-    backgroundColor: theme.colors.surfaceAlt,
+    gap: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: theme.colors.border,
   },
-  dateButtonText: {
-    flex: 1,
-  },
-  dateButtonLabel: {
-    fontSize: 11,
-    color: theme.colors.textMuted,
-  },
-  dateButtonValue: {
-    marginTop: 2,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: theme.colors.textPrimary,
+  chipPillText: {
+    fontSize: 11.5,
   },
   chartLegend: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.md,
+    gap: 14,
+    marginTop: 10,
   },
-  legendLabel: {
-    fontSize: fontSize.xs,
-    color: theme.colors.textMuted,
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  legendValue: {
-    marginTop: 2,
-    fontSize: fontSize.base,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  legendRight: {
-    alignItems: 'flex-end',
+  legendDotRing: {
+    borderWidth: 2,
+    backgroundColor: 'transparent',
+  },
+  legendText: {
+    fontSize: 12,
   },
   chartWrapper: {
-    marginTop: spacing.md,
+    marginTop: 16,
     width: '100%',
     alignItems: 'center',
   },
   axisLabels: {
-    marginTop: spacing.sm,
+    marginTop: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: 10,
   },
   axisLabelGroup: {
     flex: 1,
@@ -1255,98 +1262,83 @@ const createStyles = (theme: AppTheme) => StyleSheet.create({
   axisLabelGroupRight: {
     alignItems: 'flex-end',
   },
-  axisLabelCaption: {
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    color: theme.colors.iconMuted,
-  },
   axisLabelText: {
-    marginTop: 2,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: theme.colors.textSecondary,
+    marginTop: 3,
+    fontSize: 12.5,
   },
   singlePointHint: {
-    marginTop: spacing.md,
-    fontSize: fontSize.xs,
-    color: theme.colors.textMuted,
-    textAlign: 'center',
+    marginTop: 12,
   },
   filteredEmptyState: {
-    marginTop: spacing.md,
-    minHeight: 220,
+    marginTop: 16,
+    minHeight: 200,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
+    gap: 8,
+    paddingHorizontal: 16,
   },
   filteredEmptyTitle: {
-    marginTop: spacing.sm,
-    fontSize: fontSize.base,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
+    textAlign: 'center',
   },
   filteredEmptyText: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.sm,
-    lineHeight: 20,
     textAlign: 'center',
-    color: theme.colors.textMuted,
-  },
-  listCard: {
-    marginBottom: spacing.sm,
-  },
-  sectionTitle: {
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
-  },
-  sectionDescription: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.sm,
-    color: theme.colors.textMuted,
+    lineHeight: 19,
   },
   recordList: {
-    marginTop: spacing.md,
-    gap: spacing.sm,
+    marginTop: 14,
+    gap: 8,
   },
   recordRow: {
+    minHeight: 70,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    backgroundColor: theme.colors.surfaceAlt,
+    gap: 12,
+    padding: 10,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: theme.colors.border,
   },
-  recordRowSelected: {
-    backgroundColor: theme.colors.primarySoft,
-    borderColor: theme.colors.primaryBorder,
+  recordDateTile: {
+    width: 46,
+    height: 50,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  recordMonth: {
+    fontSize: 10,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  recordDay: {
+    fontSize: 18,
+    lineHeight: 21,
   },
   recordCopy: {
     flex: 1,
+    minWidth: 0,
   },
   recordValue: {
-    fontSize: fontSize.base,
-    fontWeight: '700',
-    color: theme.colors.textPrimary,
+    fontSize: 16,
   },
   recordDate: {
     marginTop: 2,
-    fontSize: fontSize.xs,
-    color: theme.colors.textMuted,
   },
   recordNote: {
-    marginTop: spacing.xs,
-    fontSize: fontSize.xs,
-    color: theme.colors.textSecondary,
+    marginTop: 4,
+  },
+  recordState: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   recordsEmpty: {
-    marginTop: spacing.md,
+    marginTop: 14,
   },
   pressed: {
     opacity: 0.88,
+    transform: [{ scale: 0.97 }],
   },
 });

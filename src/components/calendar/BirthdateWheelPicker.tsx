@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { borderRadius, brandColors, fontSize, spacing } from '../../constants/colors';
 import { formatLocalDate } from '../../utils/date';
 import type { AppTheme } from '../../theme';
+import { auroraFont, useAurora } from '../../theme/aurora';
 import { buildBirthYearOptions } from './BirthdateYearPicker';
 import {
   WHEEL_ITEM_HEIGHT,
@@ -46,6 +46,8 @@ export const BirthdateWheelPicker: React.FC<BirthdateWheelPickerProps> = ({
   onChange,
   theme,
 }) => {
+  const aurora = useAurora();
+  const violet = aurora.tones.violet;
   const yearItems = useMemo(() => {
     const years = buildBirthYearOptions(minDateKey, maxDateKey).reverse();
 
@@ -90,17 +92,12 @@ export const BirthdateWheelPicker: React.FC<BirthdateWheelPickerProps> = ({
     year: 'numeric',
   });
 
-  const fadeTopColors: [string, string] = theme.isDark
-    ? ['rgba(15, 23, 42, 0.95)', 'rgba(15, 23, 42, 0)']
-    : ['rgba(255, 255, 255, 0.96)', 'rgba(255, 255, 255, 0)'];
-
-  const fadeBottomColors: [string, string] = theme.isDark
-    ? ['rgba(15, 23, 42, 0)', 'rgba(15, 23, 42, 0.95)']
-    : ['rgba(255, 255, 255, 0)', 'rgba(255, 255, 255, 0.96)'];
+  const fadeTopColors: [string, string] = [`${aurora.surface2}00`, aurora.surface2];
+  const fadeBottomColors: [string, string] = [aurora.surface2, `${aurora.surface2}00`];
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
+      <Text style={[styles.hint, { color: aurora.faint }]}>
         Gira día, mes y año para elegir tu fecha de nacimiento
       </Text>
 
@@ -108,8 +105,8 @@ export const BirthdateWheelPicker: React.FC<BirthdateWheelPickerProps> = ({
         style={[
           styles.wheelFrame,
           {
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.inputBackground,
+            borderColor: aurora.border,
+            backgroundColor: aurora.surface2,
           },
         ]}
       >
@@ -118,8 +115,9 @@ export const BirthdateWheelPicker: React.FC<BirthdateWheelPickerProps> = ({
           style={[
             styles.selectionBand,
             {
-              backgroundColor: `${brandColors.sky}24`,
-              borderColor: `${brandColors.sky}66`,
+              backgroundColor: aurora.surface,
+              borderColor: violet.line,
+              boxShadow: `0px 10px 20px -14px ${violet.tone}`,
             },
           ]}
         />
@@ -164,15 +162,15 @@ export const BirthdateWheelPicker: React.FC<BirthdateWheelPickerProps> = ({
         style={[
           styles.preview,
           {
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surfaceAlt,
+            borderColor: aurora.border,
+            backgroundColor: aurora.surface2,
           },
         ]}
       >
-        <Text style={[styles.previewLabel, { color: theme.colors.textMuted }]}>
+        <Text style={[styles.previewLabel, { color: aurora.faint }]}>
           Fecha seleccionada
         </Text>
-        <Text style={[styles.previewValue, { color: theme.colors.textPrimary }]}>
+        <Text style={[styles.previewValue, { color: aurora.text }]}>
           {previewLabel}
         </Text>
       </View>
@@ -182,28 +180,29 @@ export const BirthdateWheelPicker: React.FC<BirthdateWheelPickerProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    gap: spacing.md,
+    gap: 10,
   },
   hint: {
-    fontSize: fontSize.sm,
-    lineHeight: 20,
+    ...auroraFont('medium'),
+    fontSize: 12.5,
+    lineHeight: 19,
     textAlign: 'center',
   },
   wheelFrame: {
     position: 'relative',
-    borderRadius: borderRadius.xl,
+    borderRadius: 22,
     borderWidth: 1,
     overflow: 'hidden',
     minHeight: WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_ROWS,
   },
   selectionBand: {
     position: 'absolute',
-    left: spacing.sm,
-    right: spacing.sm,
+    left: 6,
+    right: 6,
     top: WHEEL_PADDING_ROWS * WHEEL_ITEM_HEIGHT,
     height: WHEEL_ITEM_HEIGHT,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1,
+    borderRadius: 15,
+    borderWidth: 1.5,
     zIndex: 2,
   },
   columns: {
@@ -211,13 +210,13 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   monthColumn: {
-    flex: 1.35,
+    flex: 1.6,
   },
   dayColumn: {
-    flex: 0.55,
+    flex: 1,
   },
   yearColumn: {
-    flex: 0.8,
+    flex: 1.2,
   },
   fadeTop: {
     position: 'absolute',
@@ -236,22 +235,22 @@ const styles = StyleSheet.create({
     zIndex: 3,
   },
   preview: {
-    borderRadius: borderRadius.lg,
+    borderRadius: 18,
     borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 3,
   },
   previewLabel: {
-    fontSize: fontSize.xs,
-    fontWeight: '700',
+    ...auroraFont('extrabold'),
+    fontSize: 10.5,
+    letterSpacing: 1,
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
   },
   previewValue: {
-    fontSize: fontSize.base,
-    fontWeight: '700',
+    ...auroraFont('extrabold'),
+    fontSize: 15,
     textTransform: 'capitalize',
   },
 });

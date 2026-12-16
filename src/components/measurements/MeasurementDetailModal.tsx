@@ -1,20 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Modal,
+  ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, LoadingSpinner } from '../common';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  AuroraButton,
+  AuroraCallout,
+  AuroraChip,
+  AuroraDataRows,
+  AuroraSectionCard,
+  AuroraSheet,
+  AuroraSheetFooter,
+  AuroraSheetHeader,
+  IconBadge,
+} from '../aurora';
 import {
   CALCULATION_METADATA,
   DETAIL_MEASUREMENT_SECTIONS,
   MEASUREMENT_FIELD_LABELS,
 } from '../../constants/measurements';
-import { borderRadius, fontSize, spacing } from '../../constants/colors';
 import type {
   MeasurementCalculationRun,
   MeasurementCalculationValue,
@@ -28,7 +38,8 @@ import {
   parseMeasurementNumber,
 } from '../../utils/measurements';
 import { convertMeasurementUnitValue } from '../../utils/measurementUnits';
-import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { useAppTheme, type AppTheme } from '../../theme';
+import { auroraFont, auroraType, useAurora } from '../../theme/aurora';
 import { useMeasurementPreferenceStore } from '../../store/measurementPreferenceStore';
 
 interface MeasurementDetailModalProps {
@@ -263,7 +274,8 @@ export const MeasurementDetailModal: React.FC<MeasurementDetailModalProps> = ({
   onEdit,
 }) => {
   const { theme } = useAppTheme();
-  const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
+  const insets = useSafeAreaInsets();
   const measurementPreference = useMeasurementPreferenceStore(
     (state) => state.preference,
   );
@@ -463,679 +475,616 @@ export const MeasurementDetailModal: React.FC<MeasurementDetailModalProps> = ({
     };
   }, [idealWeightChart, measurementPreference]);
 
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View style={styles.overlay}>
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>Detalle de medición</Text>
-              <Text style={styles.subtitle}>{measurementDate}</Text>
-            </View>
-            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-              <Ionicons name="close-outline" size={24} color={theme.colors.icon} />
-            </TouchableOpacity>
-          </View>
+  const violet = aurora.tones.violet;
+  const runStatus = detail?.calculationRun?.status ?? 'completed';
+  const statusTone =
+    runStatus === 'failed'
+      ? 'rose'
+      : runStatus === 'partial'
+        ? 'amber'
+        : runStatus === 'running'
+          ? 'violet'
+          : 'emerald';
+  const formulaDotColors = [
+    violet.tone,
+    violet.tone2,
+    aurora.tones.blue.tone2,
+    violet.ink,
+    aurora.tones.rose.tone2,
+  ];
 
-          {isLoading ? (
-            <LoadingSpinner text="Cargando detalle..." />
-          ) : !detail ? (
-            <View style={styles.emptyState}>
-              <Ionicons
-                name="alert-circle-outline"
-                size={40}
-                color={theme.colors.iconMuted}
+  return (
+    <AuroraSheet
+      visible={visible}
+      onClose={onClose}
+      topInset={insets.top + 12}
+      backgroundColor={aurora.ground}
+      accessibilityLabel="Detalle de medición"
+    >
+      <View style={[styles.header, { borderBottomColor: aurora.border }]}>
+        <View style={styles.eyebrow}>
+          <Text style={[auroraType.label, { color: violet.ink }]}>
+            Medidas · registro
+          </Text>
+        </View>
+        <AuroraSheetHeader
+          title="Detalle de medición"
+          subtitle={measurementDate}
+          onClose={onClose}
+        />
+      </View>
+
+      {isLoading ? (
+        <View style={styles.state} accessible accessibilityLiveRegion="polite">
+          <ActivityIndicator size="large" color={violet.tone} />
+          <Text style={[styles.stateText, auroraFont('bold'), { color: aurora.muted }]}>
+            Cargando detalle...
+          </Text>
+        </View>
+      ) : !detail ? (
+        <View style={styles.state} accessible accessibilityRole="alert">
+          <View style={styles.stateIcon}>
+            <IconBadge icon="alert-circle-outline" tone="slate" size={56} />
+          </View>
+          <Text style={[styles.stateTitle, auroraFont('bold'), { color: aurora.text }]}>
+            No fue posible cargar el detalle de esta medición.
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentContainer}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+        >
+          <AuroraSectionCard
+            title="Resumen de tu medición"
+            description={`Registro del ${measurementDate}.`}
+            accessory={
+              <AuroraChip
+                label={runPresentation.label}
+                icon={runPresentation.icon}
+                tone={statusTone}
               />
-              <Text style={styles.emptyStateText}>
-                No fue posible cargar el detalle de esta medición.
-              </Text>
-            </View>
-          ) : (
-            <ScrollView
-              style={styles.content}
-              contentContainerStyle={styles.contentContainer}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
+            }
+          >
+            <Text style={[styles.summaryText, auroraFont('medium'), { color: aurora.muted }]}>
+              {runPresentation.description}
+            </Text>
+            {detail.measurement.notes ? (
+              <AuroraCallout
+                tone="violet"
+                icon="create-outline"
+                title="Tu anotación"
+                text={detail.measurement.notes}
+                style={styles.callout}
+              />
+            ) : null}
+          </AuroraSectionCard>
+
+          {primaryCalculations.length > 0 ? (
+            <AuroraSectionCard
+              title="Indicadores de tu medición"
+              description="Estimaciones calculadas con tus datos."
             >
-              <Card style={styles.sectionCard}>
-                <View style={styles.summaryHeader}>
-                  <View style={styles.summaryHeaderText}>
-                    <Text style={styles.sectionTitle}>Resumen de tu medición</Text>
-                    <Text style={styles.sectionDescription}>
-                      Registro del {measurementDate}.
-                    </Text>
-                  </View>
+              <View style={styles.metricGrid}>
+                {primaryCalculations.map((calculation) => (
                   <View
+                    key={calculation.code}
                     style={[
-                      styles.statusBadge,
-                      { backgroundColor: runPresentation.backgroundColor },
+                      styles.metricItem,
+                      styles.metricCard,
+                      { backgroundColor: aurora.surface2, borderColor: aurora.border },
                     ]}
                   >
-                    <Ionicons
-                      name={runPresentation.icon}
-                      size={14}
-                      color={runPresentation.textColor}
-                    />
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: runPresentation.textColor },
-                      ]}
-                    >
-                      {runPresentation.label}
+                    <Text style={[styles.metricLabel, { color: aurora.muted }]}>
+                      {calculation.label}
+                    </Text>
+                    <Text style={[styles.metricValue, { color: aurora.text }]}>
+                      {formatCalculationValue(
+                        calculation.calculation,
+                        measurementPreference,
+                      )}
+                    </Text>
+                    {calculation.supportText ? (
+                      <Text style={[styles.metricHint, { color: aurora.faint }]}>
+                        {calculation.supportText}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            </AuroraSectionCard>
+          ) : null}
+
+          {idealWeightChart ? (
+            <AuroraSectionCard
+              title={IDEAL_WEIGHT_SECTION_LABEL}
+              description="Tomamos varias referencias para darte un rango orientativo."
+            >
+              <View style={styles.idealGrid}>
+                {idealWeightPatientValue ? (
+                  <View
+                    style={[
+                      styles.idealItem,
+                      styles.idealCard,
+                      { backgroundColor: aurora.surface2, borderColor: aurora.border },
+                    ]}
+                  >
+                    <Text style={[styles.idealLabel, { color: aurora.faint }]}>
+                      Tu peso actual
+                    </Text>
+                    <Text style={[styles.idealValue, { color: aurora.text }]}>
+                      {idealWeightPatientValue.value}
+                      {idealWeightPatientValue.unit ? (
+                        <Text style={[styles.idealUnit, { color: aurora.faint }]}>
+                          {' '}
+                          {idealWeightPatientValue.unit}
+                        </Text>
+                      ) : null}
                     </Text>
                   </View>
-                </View>
-                <Text style={styles.summaryText}>{runPresentation.description}</Text>
-                {detail.measurement.notes ? (
-                  <View style={styles.noteCard}>
-                    <Text style={styles.noteTitle}>Tu anotacion</Text>
-                    <Text style={styles.noteText}>{detail.measurement.notes}</Text>
+                ) : null}
+
+                {idealWeightRangeValue ? (
+                  <View
+                    style={[
+                      styles.idealItem,
+                      styles.idealCard,
+                      { backgroundColor: violet.soft, borderColor: violet.line },
+                    ]}
+                  >
+                    <Text style={[styles.idealLabel, { color: violet.ink }]}>
+                      Rango estimado
+                    </Text>
+                    <Text style={[styles.idealValue, { color: aurora.text }]}>
+                      {idealWeightRangeValue.value}
+                      {idealWeightRangeValue.unit ? (
+                        <Text style={[styles.idealUnit, { color: aurora.faint }]}>
+                          {' '}
+                          {idealWeightRangeValue.unit}
+                        </Text>
+                      ) : null}
+                    </Text>
                   </View>
                 ) : null}
-              </Card>
-              {primaryCalculations.length > 0 ? (
-                <Card style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>Indicadores de tu medición</Text>
-                  <Text style={styles.sectionDescription}>
-                    Estimaciones calculadas con tus datos.
-                  </Text>
-                  <View style={styles.metricGrid}>
-                    {primaryCalculations.map((calculation) => (
-                      <View key={calculation.code} style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>{calculation.label}</Text>
-                        <Text style={styles.metricValue}>
-                          {formatCalculationValue(
-                            calculation.calculation,
-                            measurementPreference,
-                          )}
+
+                {idealWeightAverageValue ? (
+                  <View
+                    style={[
+                      styles.idealItem,
+                      styles.idealCard,
+                      { backgroundColor: aurora.surface2, borderColor: aurora.border },
+                    ]}
+                  >
+                    <Text style={[styles.idealLabel, { color: aurora.faint }]}>
+                      Promedio de referencia
+                    </Text>
+                    <Text style={[styles.idealValue, { color: aurora.text }]}>
+                      {idealWeightAverageValue.value}
+                      {idealWeightAverageValue.unit ? (
+                        <Text style={[styles.idealUnit, { color: aurora.faint }]}>
+                          {' '}
+                          {idealWeightAverageValue.unit}
                         </Text>
-                        {calculation.supportText ? (
-                          <Text style={styles.metricHint}>{calculation.supportText}</Text>
-                        ) : null}
-                      </View>
-                    ))}
-                  </View>
-                </Card>
-              ) : null}
-
-              {idealWeightChart ? (
-                <Card style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>{IDEAL_WEIGHT_SECTION_LABEL}</Text>
-                  <Text style={styles.sectionDescription}>
-                    Tomamos varias referencias para darte un rango orientativo.
-                  </Text>
-
-                  <View style={styles.metricGrid}>
-                    {idealWeightPatientValue ? (
-                      <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Tu peso actual</Text>
-                        <Text style={styles.metricValue}>
-                          {idealWeightPatientValue.value}
-                          {idealWeightPatientValue.unit ? (
-                            <Text style={styles.metricUnit}>
-                              {' '}
-                              {idealWeightPatientValue.unit}
-                            </Text>
-                          ) : null}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    {idealWeightRangeValue ? (
-                      <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Rango estimado</Text>
-                        <Text style={styles.metricValue}>
-                          {idealWeightRangeValue.value}
-                          {idealWeightRangeValue.unit ? (
-                            <Text style={styles.metricUnit}>
-                              {' '}
-                              {idealWeightRangeValue.unit}
-                            </Text>
-                          ) : null}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    {idealWeightAverageValue ? (
-                      <View style={styles.metricCard}>
-                        <Text style={styles.metricLabel}>Promedio de referencia</Text>
-                        <Text style={styles.metricValue}>
-                          {idealWeightAverageValue.value}
-                          {idealWeightAverageValue.unit ? (
-                            <Text style={styles.metricUnit}>
-                              {' '}
-                              {idealWeightAverageValue.unit}
-                            </Text>
-                          ) : null}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {idealWeightEntries.length > 0 ? (
-                    <View style={styles.formulaSection}>
-                      <TouchableOpacity
-                        style={styles.expandButton}
-                        onPress={() =>
-                          setShowIdealWeightFormulas(
-                            (currentState) => !currentState,
-                          )
-                        }
-                      >
-                        <Text style={styles.expandButtonText}>
-                          {showIdealWeightFormulas
-                            ? 'Ocultar formulas usadas'
-                            : 'Ver formulas usadas'}
-                        </Text>
-                        <Ionicons
-                          name={
-                            showIdealWeightFormulas
-                              ? 'chevron-up-outline'
-                              : 'chevron-down-outline'
-                          }
-                          size={18}
-                          color={theme.colors.primary}
-                        />
-                      </TouchableOpacity>
-
-                      {showIdealWeightFormulas ? (
-                        <View style={styles.formulaList}>
-                          {idealWeightEntries.map((entry) => {
-                            const displayValue = getDisplayMeasurement(
-                              entry.value,
-                              idealWeightChart.unit,
-                              measurementPreference,
-                              1,
-                            );
-                            const deltaCopy = getDeltaCopy(
-                              entry.deltaFromPatient,
-                              idealWeightChart.unit,
-                              measurementPreference,
-                            );
-
-                            return (
-                              <View key={entry.key} style={styles.formulaCard}>
-                                <View style={styles.formulaHeader}>
-                                  <Text style={styles.formulaLabel}>{entry.label}</Text>
-                                  <Text style={styles.formulaValue}>
-                                    {displayValue.value}
-                                    {displayValue.unit ? (
-                                      <Text style={styles.formulaUnit}>
-                                        {' '}
-                                        {displayValue.unit}
-                                      </Text>
-                                    ) : null}
-                                  </Text>
-                                </View>
-                                {deltaCopy ? (
-                                  <Text style={styles.formulaHint}>{deltaCopy}</Text>
-                                ) : null}
-                              </View>
-                            );
-                          })}
-                        </View>
                       ) : null}
-                    </View>
-                  ) : null}
-                </Card>
-              ) : null}
-
-              {unavailableCalculations.length > 0 ? (
-                <Card style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>No pudimos estimar todavía</Text>
-                  <Text style={styles.sectionDescription}>
-                    Agrega estas medidas en futuras mediciones para completar más indicadores.
-                  </Text>
-                  <View style={styles.unavailableList}>
-                    {unavailableCalculations.map((calculation) => (
-                      <View key={calculation.key} style={styles.unavailableCard}>
-                        <Text style={styles.unavailableTitle}>{calculation.label}</Text>
-                        <Text style={styles.unavailableText}>
-                          Para estimarlo falto capturar:{' '}
-                          {calculation.missingFieldLabels.join(', ')}.
-                        </Text>
-                      </View>
-                    ))}
+                    </Text>
                   </View>
-                </Card>
-              ) : null}
-
-              {observationWarnings.length > 0 ? (
-                <Card style={styles.sectionCard}>
-                  <Text style={styles.sectionTitle}>Observaciones</Text>
-                  <Text style={styles.sectionDescription}>
-                    Estos puntos ayudan a interpretar mejor tu registro.
-                  </Text>
-                  <View style={styles.warningList}>
-                    {observationWarnings.map((warning) => (
-                      <View
-                        key={`${warning.calculation}-${warning.code}`}
-                        style={styles.warningCard}
-                      >
-                        <Ionicons
-                          name="warning-outline"
-                          size={18}
-                          color={theme.colors.warning}
-                          style={styles.warningIcon}
-                        />
-                        <View style={styles.warningContent}>
-                          <Text style={styles.warningTitle}>{warning.label}</Text>
-                          <Text style={styles.warningText}>{warning.message}</Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-                </Card>
-              ) : null}
-
-              <View style={styles.measurementSectionIntro}>
-                <Text style={styles.sectionTitle}>Medidas registradas</Text>
-                <Text style={styles.sectionDescription}>
-                  Estas son las medidas guardadas en este registro.
-                </Text>
+                ) : null}
               </View>
 
-              {DETAIL_MEASUREMENT_SECTIONS.map((section) => {
-                const rows = section.fields
-                  .map((field) => {
-                    const value = detail.measurement[field.key];
-                    const numericValue = parseMeasurementNumber(value);
-
-                    if (numericValue === null) {
-                      return null;
+              {idealWeightEntries.length > 0 ? (
+                <View style={styles.formulaSection}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: showIdealWeightFormulas }}
+                    onPress={() =>
+                      setShowIdealWeightFormulas(
+                        (currentState) => !currentState,
+                      )
                     }
+                    style={styles.expandButton}
+                  >
+                    <Text style={[styles.expandText, { color: violet.ink }]}>
+                      {showIdealWeightFormulas
+                        ? 'Ocultar fórmulas usadas'
+                        : 'Ver fórmulas usadas'}
+                    </Text>
+                    <Ionicons
+                      name={
+                        showIdealWeightFormulas
+                          ? 'chevron-up-outline'
+                          : 'chevron-down-outline'
+                      }
+                      size={16}
+                      color={violet.ink}
+                    />
+                  </Pressable>
 
-                    const convertedValue = convertMeasurementUnitValue(
-                      numericValue,
-                      field.unit,
-                      measurementPreference,
-                    );
+                  {showIdealWeightFormulas ? (
+                    <View style={styles.formulaList}>
+                      {idealWeightEntries.map((entry, index) => {
+                        const displayValue = getDisplayMeasurement(
+                          entry.value,
+                          idealWeightChart.unit,
+                          measurementPreference,
+                          1,
+                        );
+                        const deltaCopy = getDeltaCopy(
+                          entry.deltaFromPatient,
+                          idealWeightChart.unit,
+                          measurementPreference,
+                        );
 
-                    return {
-                      key: field.key,
-                      label: field.label,
-                      value: formatMeasurementNumber(
-                        convertedValue.value,
-                        convertedValue.unit === '%' ? 1 : 1,
-                      ),
-                      unit: convertedValue.unit ?? undefined,
-                    };
-                  })
-                  .filter(Boolean) as {
-                  key: string;
-                  label: string;
-                  value: string;
-                  unit?: string;
-                }[];
+                        return (
+                          <View
+                            key={entry.key}
+                            style={[
+                              styles.formulaCard,
+                              {
+                                backgroundColor: aurora.surface2,
+                                borderColor: aurora.border,
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.formulaDot,
+                                {
+                                  backgroundColor:
+                                    formulaDotColors[
+                                      index % formulaDotColors.length
+                                    ],
+                                },
+                              ]}
+                            />
+                            <View style={styles.formulaCopy}>
+                              <Text style={[styles.formulaLabel, { color: aurora.text }]}>
+                                {entry.label}
+                              </Text>
+                              {deltaCopy ? (
+                                <Text style={[styles.formulaDelta, { color: aurora.faint }]}>
+                                  {deltaCopy}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text style={[styles.formulaValue, { color: aurora.text }]}>
+                              {displayValue.value}
+                              {displayValue.unit ? (
+                                <Text style={[styles.formulaUnit, { color: aurora.faint }]}>
+                                  {' '}
+                                  {displayValue.unit}
+                                </Text>
+                              ) : null}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </AuroraSectionCard>
+          ) : null}
 
-                if (rows.length === 0) {
+          {unavailableCalculations.length > 0 ? (
+            <AuroraSectionCard
+              title="No pudimos estimar todavía"
+              description="Agrega estas medidas en futuras mediciones para completar más indicadores."
+            >
+              <View style={styles.unavailableList}>
+                {unavailableCalculations.map((calculation) => (
+                  <AuroraCallout
+                    key={calculation.key}
+                    variant="dashed"
+                    tone="violet"
+                    icon="add-outline"
+                    title={calculation.label}
+                    text={`Para estimarlo faltó capturar: ${calculation.missingFieldLabels.join(', ')}.`}
+                  />
+                ))}
+              </View>
+            </AuroraSectionCard>
+          ) : null}
+
+          {observationWarnings.length > 0 ? (
+            <AuroraSectionCard
+              title="Observaciones"
+              description="Estos puntos ayudan a interpretar mejor tu registro."
+            >
+              <View style={styles.warningList}>
+                {observationWarnings.map((warning) => (
+                  <AuroraCallout
+                    key={`${warning.calculation}-${warning.code}`}
+                    tone="amber"
+                    icon="warning-outline"
+                    title={warning.label}
+                    text={warning.message}
+                  />
+                ))}
+              </View>
+            </AuroraSectionCard>
+          ) : null}
+
+          <View style={styles.sectionIntro}>
+            <Text style={[styles.introTitle, { color: aurora.text }]}>
+              Medidas registradas
+            </Text>
+            <Text style={[styles.introDescription, { color: aurora.faint }]}>
+              Estas son las medidas guardadas en este registro.
+            </Text>
+          </View>
+
+          {DETAIL_MEASUREMENT_SECTIONS.map((section) => {
+            const rows = section.fields
+              .map((field) => {
+                const value = detail.measurement[field.key];
+                const numericValue = parseMeasurementNumber(value);
+
+                if (numericValue === null) {
                   return null;
                 }
 
-                return (
-                  <Card key={section.title} style={styles.sectionCard}>
-                    <Text style={styles.sectionTitle}>{section.title}</Text>
-                    <Text style={styles.sectionDescription}>{section.description}</Text>
-                    <View style={styles.rowsContainer}>
-                      {rows.map((row) => (
-                        <View key={row.key} style={styles.detailRow}>
-                          <Text style={styles.detailLabel}>{row.label}</Text>
-                          <Text style={styles.detailValue}>
-                            {row.value}
-                            {row.unit ? (
-                              <Text style={styles.detailUnit}> {row.unit}</Text>
-                            ) : null}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  </Card>
+                const convertedValue = convertMeasurementUnitValue(
+                  numericValue,
+                  field.unit,
+                  measurementPreference,
                 );
-              })}
-            </ScrollView>
-          )}
 
-          <View style={styles.footer}>
-            <Button title="Cerrar" onPress={onClose} variant="secondary" />
-            <Button title="Editar" onPress={onEdit} disabled={isLoading || !detail} />
-          </View>
-        </View>
-      </View>
-    </Modal>
+                return {
+                  key: field.key,
+                  label: field.label,
+                  value: formatMeasurementNumber(
+                    convertedValue.value,
+                    convertedValue.unit === '%' ? 1 : 1,
+                  ),
+                  unit: convertedValue.unit ?? undefined,
+                };
+              })
+              .filter(Boolean) as {
+              key: string;
+              label: string;
+              value: string;
+              unit?: string;
+            }[];
+
+            if (rows.length === 0) {
+              return null;
+            }
+
+            return (
+              <AuroraSectionCard
+                key={section.title}
+                title={section.title}
+                description={section.description}
+              >
+                <AuroraDataRows rows={rows} style={styles.rows} />
+              </AuroraSectionCard>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      <AuroraSheetFooter variant="glass">
+        <AuroraButton
+          label="Cerrar"
+          variant="outline"
+          tone="neutral"
+          height={54}
+          onPress={onClose}
+          style={styles.close}
+        />
+        <AuroraButton
+          label="Editar"
+          icon="create-outline"
+          tone="violet"
+          height={54}
+          onPress={onEdit}
+          disabled={isLoading || !detail}
+          style={styles.edit}
+        />
+      </AuroraSheetFooter>
+    </AuroraSheet>
   );
 };
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      backgroundColor: theme.colors.overlay,
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: spacing.md,
-    },
-    container: {
-      width: '100%',
-      height: '88%',
-      maxWidth: 440,
-      maxHeight: 760,
-      minHeight: 520,
-      backgroundColor: theme.colors.background,
-      borderRadius: borderRadius.xl,
-      overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.md,
-      backgroundColor: theme.colors.surface,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.colors.border,
-    },
-    headerText: {
-      flex: 1,
-      paddingRight: spacing.md,
-    },
-    title: {
-      fontSize: fontSize.xl,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    subtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-    },
-    closeButton: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    content: {
-      flex: 1,
-    },
-    contentContainer: {
-      padding: spacing.lg,
-      paddingBottom: spacing.xl,
-      gap: spacing.md,
-    },
-    sectionCard: {
-      marginBottom: spacing.md,
-    },
-    sectionTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    sectionDescription: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
-    },
-    summaryHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    summaryHeaderText: {
-      flex: 1,
-    },
-    summaryText: {
-      marginTop: spacing.md,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-    },
-    noteCard: {
-      marginTop: spacing.md,
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    noteTitle: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      textTransform: 'uppercase',
-      letterSpacing: 0.6,
-      color: theme.colors.primary,
-    },
-    noteText: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-    },
-    statusBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: borderRadius.full,
-    },
-    statusBadgeText: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-    },
-    metricGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    metricCard: {
-      width: '48%',
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: theme.colors.surfaceAlt,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-    },
-    metricLabel: {
-      fontSize: fontSize.xs,
-      color: theme.colors.textMuted,
-    },
-    metricValue: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    metricUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: theme.colors.textMuted,
-    },
-    metricHint: {
-      marginTop: spacing.sm,
-      fontSize: fontSize.xs,
-      lineHeight: 18,
-      color: theme.colors.textSecondary,
-    },
-    formulaSection: {
-      marginTop: spacing.md,
-    },
-    expandButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    expandButtonText: {
-      flex: 1,
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.primary,
-    },
-    formulaList: {
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    formulaCard: {
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    formulaHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      gap: spacing.md,
-    },
-    formulaLabel: {
-      flex: 1,
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    formulaValue: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-    },
-    formulaUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: theme.colors.textMuted,
-    },
-    formulaHint: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.xs,
-      lineHeight: 18,
-      color: theme.colors.textSecondary,
-    },
-    unavailableList: {
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    unavailableCard: {
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    unavailableTitle: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    unavailableText: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-    },
-    warningList: {
-      gap: spacing.sm,
-      marginTop: spacing.md,
-    },
-    warningCard: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-      padding: spacing.md,
-      borderRadius: borderRadius.md,
-      backgroundColor: `${theme.colors.warning}10`,
-      borderWidth: 1,
-      borderColor: `${theme.colors.warning}40`,
-    },
-    warningIcon: {
-      marginTop: 2,
-    },
-    warningContent: {
-      flex: 1,
-    },
-    warningTitle: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    warningText: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-    },
-    measurementSectionIntro: {
-      marginTop: spacing.xs,
-      marginBottom: spacing.xs,
-    },
-    rowsContainer: {
-      marginTop: spacing.md,
-      gap: spacing.sm,
-    },
-    detailRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      paddingBottom: spacing.sm,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.colors.border,
-    },
-    detailLabel: {
-      flex: 1,
-      fontSize: fontSize.sm,
-      color: theme.colors.textSecondary,
-    },
-    detailValue: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-    },
-    detailUnit: {
-      fontSize: fontSize.sm,
-      fontWeight: '400',
-      color: theme.colors.textMuted,
-    },
-    emptyState: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: spacing.xl,
-      gap: spacing.md,
-    },
-    emptyStateText: {
-      fontSize: fontSize.base,
-      color: theme.colors.textSecondary,
-      textAlign: 'center',
-    },
-    footer: {
-      flexDirection: 'row',
-      gap: spacing.md,
-      justifyContent: 'space-between',
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.lg,
-      backgroundColor: theme.colors.surface,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
-    },
-  });
+const styles = StyleSheet.create({
+  header: {
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  eyebrow: {
+    paddingHorizontal: 18,
+    paddingTop: 2,
+  },
+  state: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    paddingHorizontal: 32,
+    paddingTop: 60,
+  },
+  stateIcon: {
+    marginBottom: 12,
+  },
+  stateText: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  stateTitle: {
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+  },
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    gap: 14,
+    padding: 16,
+    paddingBottom: 24,
+  },
+  summaryText: {
+    marginTop: 12,
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+  callout: {
+    marginTop: 12,
+  },
+  metricGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 8,
+    rowGap: 8,
+    marginTop: 14,
+  },
+  metricItem: {
+    flexBasis: '48%',
+    flexGrow: 1,
+  },
+  metricCard: {
+    padding: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  metricLabel: {
+    ...auroraFont('bold'),
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  metricValue: {
+    ...auroraFont('extrabold'),
+    marginTop: 6,
+    fontSize: 22,
+    lineHeight: 27,
+    letterSpacing: -0.2,
+  },
+  metricUnit: {
+    ...auroraFont('bold'),
+    fontSize: 12,
+  },
+  metricHint: {
+    ...auroraFont('medium'),
+    marginTop: 6,
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  idealGrid: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 14,
+  },
+  idealItem: {
+    flex: 1,
+  },
+  idealCard: {
+    padding: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  idealLabel: {
+    ...auroraFont('bold'),
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  idealValue: {
+    ...auroraFont('extrabold'),
+    marginTop: 4,
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  idealUnit: {
+    ...auroraFont('bold'),
+    fontSize: 11,
+  },
+  formulaSection: {
+    marginTop: 12,
+  },
+  expandButton: {
+    height: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  expandText: {
+    ...auroraFont('extrabold'),
+    fontSize: 13.5,
+  },
+  formulaList: {
+    gap: 6,
+    marginTop: 2,
+  },
+  formulaCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  formulaDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  formulaCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  formulaLabel: {
+    ...auroraFont('extrabold'),
+    fontSize: 13.5,
+    lineHeight: 18,
+  },
+  formulaDelta: {
+    ...auroraFont('medium'),
+    marginTop: 1,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  formulaValue: {
+    ...auroraFont('extrabold'),
+    fontSize: 15,
+  },
+  formulaUnit: {
+    ...auroraFont('bold'),
+    fontSize: 11,
+  },
+  unavailableList: {
+    gap: 6,
+    marginTop: 12,
+  },
+  warningList: {
+    gap: 10,
+    marginTop: 12,
+  },
+  sectionIntro: {
+    marginTop: 2,
+    marginBottom: 2,
+  },
+  introTitle: {
+    ...auroraFont('extrabold'),
+    fontSize: 16,
+    lineHeight: 21,
+  },
+  introDescription: {
+    ...auroraFont('medium'),
+    marginTop: 3,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  rows: {
+    marginTop: 6,
+  },
+  close: {
+    flex: 1,
+  },
+  edit: {
+    flex: 1.4,
+  },
+});

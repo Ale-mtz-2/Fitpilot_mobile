@@ -5,7 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.health.connect.client.HealthConnectClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.aggregate.AggregationResult
@@ -21,8 +26,6 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
-import androidx.health.connect.client.records.InstantaneousRecord
-import androidx.health.connect.client.records.IntervalRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -41,7 +44,13 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
@@ -70,6 +79,19 @@ class FitpilotHealthModule : Module() {
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   private lateinit var permissionsLauncher: AppContextActivityResultLauncher<ArrayList<String>, Set<String>>
+
+  // Señal de "el diálogo de permisos ya se cerró" de la petición en curso. Vive en el módulo
+  // (no en la corrutina) para poder completarla también desde el callback de respaldo de Expo
+  // si la Activity es destruida/recreada con el diálogo abierto: en ese camino el callback
+  // principal del launcher suspendido se pierde (el registro de Expo lo desregistra en
+  // ON_DESTROY) y sin esto la promesa que espera el JS nunca se resuelve, dejando la pantalla
+  // en "Conectando…" para siempre aunque el usuario sí haya concedido los permisos.
+  @Volatile
+  private var pendingPermissionRequest: CompletableDeferred<Set<String>>? = null
+
+  // Scope del vigilante de ciclo de vida de la petición de permisos (ver más abajo).
+  // Vive lo que viva el módulo (proceso), sin cancelar al destruirse una Activity.
+  private val resumeWatcherScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   // Permisos que alimentan métricas. Su ausencia se refleja en `missing` y la UI ofrece
   // completarlos.
@@ -154,7 +176,15 @@ class FitpilotHealthModule : Module() {
     }
 
     RegisterActivityContracts {
-      permissionsLauncher = registerForActivityResult(HealthConnectPermissionsContract())
+      permissionsLauncher = registerForActivityResult(HealthConnectPermissionsContract()) { _, result ->
+        // Respaldo para el caso en que la Activity que lanzó el diálogo fue destruida y
+        // recreada por el sistema (presión de memoria, OEM agresivo): el resultado llega por
+        // esta vía en lugar del callback principal. Sin registrarlo, Expo usa un NOOP y la
+        // petición queda suspendida para siempre. El contenido no se usa: al despertar,
+        // `permissionStatus` vuelve a preguntarle al sistema qué permisos hay concedidos.
+        Log.d(TAG, "health permissions fallback result size=${result.size}")
+        completePendingPermissionRequest(result)
+      }
     }
   }
 
@@ -210,6 +240,10 @@ class FitpilotHealthModule : Module() {
 
   private suspend fun permissionStatus(requiresManualGrant: Boolean): Map<String, Any?> {
     val granted = grantedPermissions()
+    Log.d(
+      TAG,
+      "permissionStatus granted=${granted.size} missing=${requiredPermissions.minus(granted).size}",
+    )
     return mapOf(
       "platform" to "health_connect",
       "granted" to granted.toList(),
@@ -247,7 +281,87 @@ class FitpilotHealthModule : Module() {
       )
     }
 
-    permissionsLauncher.launch(ArrayList(missing))
+    // Una petición anterior pudo quedarse suspendida si su resultado se perdió (ver el
+    // respaldo en RegisterActivityContracts): despertarla con vacío libera su corrutina.
+    // Su `permissionStatus` posterior volverá a consultar al sistema, así que no se pierde
+    // ningún permiso concedido entre medias.
+    completePendingPermissionRequest(emptySet())
+
+    val deferred = CompletableDeferred<Set<String>>()
+    pendingPermissionRequest = deferred
+
+    try {
+      // El registro de resultados de Expo exige el hilo principal (@MainThread en onLaunch);
+      // lanzar desde el hilo de la cola de módulos dejaba esa parte al azar del OEM.
+      withContext(Dispatchers.Main) {
+        permissionsLauncher.launch(ArrayList(missing)) { result ->
+          Log.d(TAG, "health permissions dialog closed result size=${result.size}")
+          completePendingPermissionRequest(result)
+        }
+      }
+    } catch (cancelled: CancellationException) {
+      if (pendingPermissionRequest === deferred) {
+        pendingPermissionRequest = null
+      }
+      throw cancelled
+    } catch (failure: Exception) {
+      if (pendingPermissionRequest === deferred) {
+        pendingPermissionRequest = null
+      }
+      // Si el diálogo ni siquiera pudo abrirse, no hay nada que esperar: fallar aquí con el
+      // código tipado es lo que permite al JS mostrar un error accionable en vez de colgar.
+      throw HealthPermissionsException(
+        "No se pudo abrir la ventana de permisos de Health Connect. Abre Health Connect desde tus ajustes y concede los permisos de FitPilot.",
+        failure,
+      )
+    }
+
+    Log.d(TAG, "health permissions request launched missing=${missing.size}")
+
+    // Vigilante por ciclo de vida: en API 37 el resultado nunca llega a los callbacks
+    // de Expo/RN (la cadena de onActivityResult no se ejecuta pese a que el framework
+    // entrega el resultado), así que el deferred puede quedar suspendido para siempre
+    // aunque el diálogo ya se cerró. Al volver la Activity a primer plano
+    // (ON_PAUSE→ON_RESUME, es decir, el diálogo ya terminó) y tras una gracia para
+    // que gane la vía nativa sana, se despierta la petición con vacío; el
+    // permissionStatus posterior vuelve a preguntarle al sistema, así que conceder,
+    // denegar o cancelar resuelven todos pronto y con el estado real.
+    val hostActivity = appContext.currentActivity as? ComponentActivity
+    val resumeObserver = object : LifecycleEventObserver {
+      private var sawPause = false
+
+      override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+        when (event) {
+          Lifecycle.Event.ON_PAUSE -> sawPause = true
+          Lifecycle.Event.ON_RESUME -> {
+            if (!sawPause) return
+            sawPause = false
+            resumeWatcherScope.launch {
+              delay(1_200)
+              if (pendingPermissionRequest === deferred) {
+                Log.d(TAG, "health permissions resume watcher completing pending request")
+                completePendingPermissionRequest(emptySet())
+              }
+            }
+          }
+          Lifecycle.Event.ON_DESTROY -> source.lifecycle.removeObserver(this)
+          else -> Unit
+        }
+      }
+    }
+    hostActivity?.lifecycle?.addObserver(resumeObserver)
+    try {
+      deferred.await()
+    } finally {
+      hostActivity?.lifecycle?.removeObserver(resumeObserver)
+    }
+    Log.d(TAG, "health permissions request finished")
+  }
+
+  private fun completePendingPermissionRequest(result: Set<String>) {
+    val deferred = pendingPermissionRequest ?: return
+    pendingPermissionRequest = null
+    deferred.complete(result)
   }
 
   private fun openHealthConnectSettings() {
@@ -335,9 +449,24 @@ class FitpilotHealthModule : Module() {
       for (change in response.changes) {
         when (change) {
           is UpsertionChange -> {
+            // InstantaneousRecord/IntervalRecord son internal en connect-client 1.1.0:
+            // se enumeran los tipos concretos de READ_PERMISSIONS con su time/startTime.
             val instant = when (val record = change.record) {
-              is InstantaneousRecord -> record.time
-              is IntervalRecord -> record.startTime
+              is BasalMetabolicRateRecord -> record.time
+              is BloodGlucoseRecord -> record.time
+              is BloodPressureRecord -> record.time
+              is BodyFatRecord -> record.time
+              is HeartRateVariabilityRmssdRecord -> record.time
+              is LeanBodyMassRecord -> record.time
+              is RestingHeartRateRecord -> record.time
+              is WeightRecord -> record.time
+              is ActiveCaloriesBurnedRecord -> record.startTime
+              is DistanceRecord -> record.startTime
+              is ExerciseSessionRecord -> record.startTime
+              is HeartRateRecord -> record.startTime
+              is SleepSessionRecord -> record.startTime
+              is StepsRecord -> record.startTime
+              is TotalCaloriesBurnedRecord -> record.startTime
               else -> null
             }
             instant?.let {
@@ -994,6 +1123,7 @@ class FitpilotHealthModule : Module() {
     ).filterValues { it != null }
 
   companion object {
+    private const val TAG = "FitpilotHealth"
     private const val PAGE_SIZE = 1000
 
     // Presupuestos de lectura. El backend rechaza el lote entero con un 400 si llegan más de

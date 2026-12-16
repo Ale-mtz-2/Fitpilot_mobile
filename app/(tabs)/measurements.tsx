@@ -78,7 +78,9 @@ import type {
   MeasurementHistoryItem,
   MeasurementPagination,
 } from '../../src/types';
+import { GLUCOSE_CONTEXT_LABELS } from '../../src/constants/healthMetrics';
 import {
+  formatGlucoseRecordedAt,
   hasAdditionalHealthMetrics,
 } from '../../src/utils/healthMetrics';
 import { hapticError, hapticSuccess } from '../../src/utils/haptics';
@@ -88,6 +90,7 @@ import {
   calculateMeasurementChange,
   describeMeasurementAge,
   findPreviousMeasurementWithValue,
+  formatMeasurementDate,
   formatMeasurementNumber,
   getMeasurementDisplayDate,
   getWeightChangePreference,
@@ -127,18 +130,21 @@ const CREATE_ACTIONS = [
     title: 'Medición corporal',
     description: 'Peso, composición, perímetros y observaciones del registro.',
     icon: 'analytics-outline',
+    tone: 'violet',
   },
   {
     key: 'glucose',
     title: 'Glucosa',
     description: 'Lectura con fecha, hora y contexto clínico.',
     icon: 'water-outline',
+    tone: 'amber',
   },
 ] satisfies {
   key: MeasurementCreateAction;
   title: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
+  tone: 'violet' | 'amber';
 }[];
 
 /** "grasa corporal, masa muscular y grasa visceral" */
@@ -444,6 +450,35 @@ export default function MeasurementsScreen() {
   }, [latestMeasurementDetail]);
 
   const summaryGlucoseRecord = latestGlucoseRecord;
+  // Each option of the «Registrar» menu says when that kind was last recorded.
+  const createActions = useMemo(
+    () =>
+      CREATE_ACTIONS.map((action) => {
+        if (action.key === 'body') {
+          return {
+            ...action,
+            detail: latestMeasurement
+              ? `Última: ${formatMeasurementDate(getMeasurementDisplayDate(latestMeasurement), 'short')}${
+                  latestMeasurementAge ? ` · ${latestMeasurementAge.label.toLowerCase()}` : ''
+                }`
+              : null,
+          };
+        }
+        const glucose = summaryGlucoseRecord?.glucose_mg_dl;
+        return {
+          ...action,
+          detail:
+            summaryGlucoseRecord && glucose != null
+              ? `Última: ${formatGlucoseRecordedAt(summaryGlucoseRecord.recorded_at, 'short')} · ${glucose} mg/dL${
+                  summaryGlucoseRecord.glucose_context
+                    ? ` · ${GLUCOSE_CONTEXT_LABELS[summaryGlucoseRecord.glucose_context].toLowerCase()}`
+                    : ''
+                }`
+              : null,
+        };
+      }),
+    [latestMeasurement, latestMeasurementAge, summaryGlucoseRecord],
+  );
   const getDisplayMeasurement = useCallback(
     (value: unknown, unit?: string | null, decimals = 1) => {
       const numericValue = parseMeasurementNumber(value);
@@ -979,7 +1014,7 @@ export default function MeasurementsScreen() {
 
         <MeasurementCreateMenuModal
           visible={isFocused && isCreateMenuVisible}
-          options={CREATE_ACTIONS}
+          options={createActions}
           onClose={() => setIsCreateMenuVisible(false)}
           onSelect={handleSelectCreateAction}
         />

@@ -1,14 +1,42 @@
 import React, { useCallback, useState, useEffect } from 'react';
-import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View, Switch, ActivityIndicator } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import { Button } from '../../src/components/common';
-import { ProfileDetailScreen } from '../../src/components/profile/ProfileDetailScreen';
-import { borderRadius, fontSize, shadows, spacing } from '../../src/constants/colors';
-import { useAppTheme, useThemedStyles } from '../../src/theme';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  AuroraBackdrop,
+  AuroraButton,
+  AuroraCard,
+  AuroraDetailHeader,
+  IconBadge,
+  type AuroraIconName,
+} from '../../src/components/aurora';
+import { useThemedStyles, type AppTheme } from '../../src/theme';
+import { auroraFont, getAuroraTokens, useAurora, type AuroraTone } from '../../src/theme/aurora';
 import { nutritionClient } from '../../src/services/api';
 import { registerDevicePushTokenForUser } from '../../src/services/notifications';
 import { useAuthStore } from '../../src/store/authStore';
+import { getPrimaryScreenHorizontalPadding } from '../../src/utils/layout';
 
 type NotificationPreferences = {
   push_enabled: boolean;
@@ -37,9 +65,129 @@ function formatMinutes(mins: number): string {
 
 type SystemPermissionStatus = 'granted' | 'denied' | 'undetermined' | 'unknown';
 
+type BooleanRow = {
+  key: BooleanPrefKey;
+  title: string;
+  description: string;
+  icon: AuroraIconName;
+  tone: AuroraTone;
+};
+
+const PLAN_ROWS: BooleanRow[] = [
+  {
+    key: 'meals_enabled',
+    title: 'Recordatorios de comidas',
+    description: 'Avisos para registrar y cumplir con tus comidas.',
+    icon: 'restaurant-outline',
+    tone: 'emerald',
+  },
+  {
+    key: 'assignments_enabled',
+    title: 'Planes y rutinas',
+    description: 'Cuando tu profesional te asigne nuevos planes.',
+    icon: 'barbell-outline',
+    tone: 'violet',
+  },
+  {
+    key: 'chat_enabled',
+    title: 'Chat',
+    description: 'Mensajes nuevos de tu profesional.',
+    icon: 'chatbubble-outline',
+    tone: 'blue',
+  },
+  {
+    key: 'subscriptions_enabled',
+    title: 'Suscripciones y alertas',
+    description: 'Avisos sobre pagos y días restantes de tu paquete.',
+    icon: 'ticket-outline',
+    tone: 'amber',
+  },
+];
+
+const INSIGHT_ROWS: BooleanRow[] = [
+  {
+    key: 'health_insights_enabled',
+    title: 'Insights personalizados',
+    description: 'Avisos basados en tu sueño, recuperación y métricas de salud conectadas.',
+    icon: 'sparkles-outline',
+    tone: 'rose',
+  },
+  {
+    key: 'step_reminders_enabled',
+    title: 'Recordatorios de pasos',
+    description: 'Avisos cuando vas por debajo de tu meta diaria de pasos.',
+    icon: 'footsteps-outline',
+    tone: 'emerald',
+  },
+];
+
+type AuroraSwitchProps = {
+  value: boolean;
+  onPress: () => void;
+  accessibilityLabel: string;
+  disabled?: boolean;
+  variant?: 'standard' | 'push';
+};
+
+/** The board's switch: a 52×32 track with a sprung thumb; on the push hero it sits on indigo. */
+const AuroraSwitch = ({
+  value,
+  onPress,
+  accessibilityLabel,
+  disabled = false,
+  variant = 'standard',
+}: AuroraSwitchProps) => {
+  const aurora = useAurora();
+  const reduceMotion = useReducedMotion();
+  const offset = useSharedValue(value ? 20 : 0);
+
+  useEffect(() => {
+    offset.value = reduceMotion
+      ? value
+        ? 20
+        : 0
+      : withTiming(value ? 20 : 0, { duration: 250, easing: Easing.bezier(0.34, 1.36, 0.64, 1) });
+  }, [offset, reduceMotion, value]);
+
+  const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+
+  const offTrack = variant === 'push' ? 'rgba(255, 255, 255, 0.18)' : aurora.surface3;
+
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      hitSlop={6}
+      onPress={onPress}
+      style={[styles.switchTrack, { backgroundColor: offTrack, opacity: disabled ? 0.5 : 1 }]}
+    >
+      {value ? (
+        <LinearGradient
+          colors={variant === 'push' ? ['#a5b4fc', '#ffffff'] : aurora.tones.blue.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+      <Animated.View
+        style={[
+          styles.switchThumb,
+          thumbStyle,
+          { backgroundColor: variant === 'push' && value ? '#312e81' : '#ffffff' },
+        ]}
+      />
+    </Pressable>
+  );
+};
+
 export default function NotificationsSettingsScreen() {
   const styles = useThemedStyles(createStyles);
-  const { theme } = useAppTheme();
+  const aurora = useAurora();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const horizontalPadding = getPrimaryScreenHorizontalPadding(width, height);
   const userId = useAuthStore((state) => state.user?.id);
   const [preferences, setPreferences] = useState<NotificationPreferences>({
     push_enabled: true,
@@ -138,11 +286,9 @@ export default function NotificationsSettingsScreen() {
       }
 
       await nutritionClient.post('/users/notification-preferences', nextPreferences);
-      Alert.alert(
-        'Éxito',
-        'Tus preferencias de notificaciones se guardaron correctamente.',
-        [{ text: 'OK', onPress: () => router.back() }],
-      );
+      Alert.alert('Éxito', 'Tus preferencias de notificaciones se guardaron correctamente.', [
+        { text: 'OK', onPress: () => router.back() },
+      ]);
     } catch (error) {
       console.error('Failed to save preferences', error);
       Alert.alert('Error', 'No se pudieron guardar tus preferencias.');
@@ -187,268 +333,360 @@ export default function NotificationsSettingsScreen() {
   };
 
   const showDeniedBanner = systemStatus === 'denied';
+  const quietHoursEnabled =
+    preferences.quiet_hours_start_min !== preferences.quiet_hours_end_min;
+  const rowsDisabled = !preferences.push_enabled;
 
-  const footer = (
-    <View style={styles.footerActions}>
-      <Button
-        title="Cancelar"
-        variant="secondary"
-        appearance="profile"
-        onPress={() => router.back()}
-        fullWidth
-        style={styles.footerButton}
-      />
-      <Button
-        title="Guardar"
-        appearance="profile"
-        onPress={handleSave}
-        isLoading={isSaving}
-        fullWidth
-        style={styles.footerButton}
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
+  };
+
+  const renderBooleanRow = (row: BooleanRow, index: number) => (
+    <View key={row.key} style={[styles.settingRow, index > 0 ? styles.rowDivider : null]}>
+      <IconBadge icon={row.icon} tone={row.tone} variant="solid" size={38} />
+      <View style={styles.textContainer}>
+        <Text style={styles.settingTitle}>{row.title}</Text>
+        <Text style={styles.settingDescription}>{row.description}</Text>
+      </View>
+      <AuroraSwitch
+        value={preferences[row.key]}
+        onPress={() => toggleSwitch(row.key)}
+        accessibilityLabel={row.title}
+        disabled={rowsDisabled}
       />
     </View>
   );
 
   return (
-    <ProfileDetailScreen
-      title="Notificaciones"
-      subtitle="Configura qué tipo de avisos quieres recibir en tu dispositivo."
-      footer={footer}
-    >
-      {showDeniedBanner ? (
-        <Pressable
-          onPress={() => void Linking.openSettings()}
-          style={styles.deniedBanner}
-        >
-          <Text style={styles.deniedTitle}>Notificaciones bloqueadas</Text>
-          <Text style={styles.deniedBody}>
-            Has desactivado las notificaciones para Fitpilot en los ajustes del sistema. Toca aquí para abrir los ajustes y reactivarlas.
-          </Text>
-        </Pressable>
-      ) : null}
-      <View style={styles.card}>
-        {isLoading ? (
-          <ActivityIndicator size="large" color={theme.colors.primary} style={styles.loader} />
-        ) : (
-          <View>
-            <View style={styles.settingRow}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Notificaciones push</Text>
-                <Text style={styles.settingDescription}>Activar o desactivar todas las notificaciones push.</Text>
-              </View>
-              <Switch
-                value={preferences.push_enabled && systemStatus === 'granted'}
-                onValueChange={() => void handleTogglePushEnabled()}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Recordatorios de comidas</Text>
-                <Text style={styles.settingDescription}>Avisos para registrar y cumplir con tus comidas.</Text>
-              </View>
-              <Switch
-                value={preferences.meals_enabled}
-                onValueChange={() => toggleSwitch('meals_enabled')}
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Planes y rutinas</Text>
-                <Text style={styles.settingDescription}>Notificaciones cuando tu profesional te asigne nuevos planes.</Text>
-              </View>
-              <Switch
-                value={preferences.assignments_enabled}
-                onValueChange={() => toggleSwitch('assignments_enabled')}
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Chat</Text>
-                <Text style={styles.settingDescription}>Mensajes nuevos de tu profesional.</Text>
-              </View>
-              <Switch
-                value={preferences.chat_enabled}
-                onValueChange={() => toggleSwitch('chat_enabled')}
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Suscripciones y alertas</Text>
-                <Text style={styles.settingDescription}>
-                  Avisos sobre pagos y días restantes de tu paquete.
-                </Text>
-              </View>
-              <Switch
-                value={preferences.subscriptions_enabled}
-                onValueChange={() => toggleSwitch('subscriptions_enabled')}
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Insights de salud</Text>
-            </View>
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Insights personalizados</Text>
-                <Text style={styles.settingDescription}>
-                  Avisos basados en tu sueño, recuperación y métricas de salud conectadas.
-                </Text>
-              </View>
-              <Switch
-                value={preferences.health_insights_enabled}
-                onValueChange={() => toggleSwitch('health_insights_enabled')}
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Recordatorios de pasos</Text>
-                <Text style={styles.settingDescription}>
-                  Avisos cuando vas por debajo de tu meta diaria de pasos.
-                </Text>
-              </View>
-              <Switch
-                value={preferences.step_reminders_enabled}
-                onValueChange={() => toggleSwitch('step_reminders_enabled')}
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-
-            <View style={[styles.settingRow, !preferences.push_enabled ? styles.disabledRow : null]}>
-              <View style={styles.textContainer}>
-                <Text style={styles.settingTitle}>Modo no molestar</Text>
-                <Text style={styles.settingDescription}>
-                  {preferences.quiet_hours_start_min !== preferences.quiet_hours_end_min
-                    ? `Silencio de ${formatMinutes(preferences.quiet_hours_start_min)} a ${formatMinutes(preferences.quiet_hours_end_min)}.`
-                    : 'No se silenciarán notificaciones por horario.'}
-                </Text>
-              </View>
-              <Switch
-                value={preferences.quiet_hours_start_min !== preferences.quiet_hours_end_min}
-                onValueChange={(next) =>
-                  setPreferences((prev) => ({
-                    ...prev,
-                    quiet_hours_start_min: next ? DEFAULT_QUIET_START_MIN : 0,
-                    quiet_hours_end_min: next ? DEFAULT_QUIET_END_MIN : 0,
-                  }))
-                }
-                disabled={!preferences.push_enabled}
-                trackColor={{ false: theme.colors.borderStrong, true: theme.colors.primary }}
-                thumbColor={theme.colors.surface}
-              />
-            </View>
-          </View>
-        )}
+    <View style={styles.container}>
+      <AuroraBackdrop width={width} height={460} palette="profile" />
+      <View style={{ paddingHorizontal: horizontalPadding, paddingTop: insets.top }}>
+        <AuroraDetailHeader
+          eyebrow="Perfil · preferencias"
+          title="Notificaciones"
+          subtitle="Configura qué tipo de avisos quieres recibir en tu dispositivo."
+          titleSize={26}
+          onBack={handleBack}
+          backLabel="Volver a Perfil"
+        />
       </View>
-    </ProfileDetailScreen>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: horizontalPadding },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.body}>
+          {showDeniedBanner ? (
+            <View style={styles.deniedBanner}>
+              <Ionicons
+                name="notifications-off-outline"
+                size={20}
+                color={aurora.tones.amber.ink}
+                style={styles.deniedIcon}
+              />
+              <View style={styles.deniedCopy}>
+                <Text style={styles.deniedTitle}>Notificaciones bloqueadas</Text>
+                <Text style={styles.deniedBody}>
+                  Las desactivaste en los ajustes del sistema. Ábrelos para reactivarlas.
+                </Text>
+                <AuroraButton
+                  label="Abrir ajustes"
+                  variant="soft"
+                  tone="amber"
+                  height={40}
+                  onPress={() => void Linking.openSettings()}
+                  style={styles.deniedButton}
+                />
+              </View>
+            </View>
+          ) : null}
+
+          {isLoading ? (
+            <AuroraCard padding={0} radius={22} style={styles.loaderCard}>
+              <ActivityIndicator size="large" color={aurora.tones.blue.tone} style={styles.loader} />
+            </AuroraCard>
+          ) : (
+            <>
+              <LinearGradient
+                colors={['#1e1b4b', '#312e81', '#4f46e5']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.pushHero}
+              >
+                <LinearGradient
+                  colors={['#ffffff', '#c7d2fe']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.pushIconTile}
+                >
+                  <Ionicons name="notifications-outline" size={20} color="#312e81" />
+                </LinearGradient>
+                <View style={styles.pushCopy}>
+                  <Text style={styles.pushTitle}>Notificaciones push</Text>
+                  <Text style={styles.pushDescription}>
+                    Activar o desactivar todas las notificaciones push.
+                  </Text>
+                </View>
+                <AuroraSwitch
+                  variant="push"
+                  value={preferences.push_enabled && systemStatus === 'granted'}
+                  onPress={() => void handleTogglePushEnabled()}
+                  accessibilityLabel="Notificaciones push"
+                />
+              </LinearGradient>
+
+              <View style={rowsDisabled ? styles.groupDimmed : null}>
+                <Text accessibilityRole="header" style={styles.sectionLabel}>
+                  Tu plan
+                </Text>
+                <AuroraCard padding={0} radius={22} style={styles.groupCard}>
+                  {PLAN_ROWS.map(renderBooleanRow)}
+                </AuroraCard>
+              </View>
+
+              <View style={rowsDisabled ? styles.groupDimmed : null}>
+                <Text accessibilityRole="header" style={styles.sectionLabel}>
+                  Insights de salud
+                </Text>
+                <AuroraCard padding={0} radius={22} style={styles.groupCard}>
+                  {INSIGHT_ROWS.map(renderBooleanRow)}
+                  <View style={[styles.settingRow, styles.rowDivider]}>
+                    <IconBadge icon="moon-outline" tone="slate" variant="solid" size={38} />
+                    <View style={styles.textContainer}>
+                      <Text style={styles.settingTitle}>Modo no molestar</Text>
+                      <Text style={styles.settingDescription}>
+                        {quietHoursEnabled
+                          ? `Silencio de ${formatMinutes(preferences.quiet_hours_start_min)} a ${formatMinutes(preferences.quiet_hours_end_min)}.`
+                          : 'No se silenciarán notificaciones por horario.'}
+                      </Text>
+                    </View>
+                    <AuroraSwitch
+                      value={quietHoursEnabled}
+                      onPress={() =>
+                        setPreferences((prev) => ({
+                          ...prev,
+                          quiet_hours_start_min: quietHoursEnabled ? 0 : DEFAULT_QUIET_START_MIN,
+                          quiet_hours_end_min: quietHoursEnabled ? 0 : DEFAULT_QUIET_END_MIN,
+                        }))
+                      }
+                      accessibilityLabel="Modo no molestar"
+                      disabled={rowsDisabled}
+                    />
+                  </View>
+                </AuroraCard>
+              </View>
+            </>
+          )}
+        </View>
+      </ScrollView>
+
+      <View
+        style={[
+          styles.footer,
+          { paddingHorizontal: horizontalPadding, paddingBottom: insets.bottom + 12 },
+        ]}
+      >
+        <View style={styles.footerActions}>
+          <AuroraButton
+            label="Cancelar"
+            variant="outline"
+            tone="neutral"
+            height={54}
+            onPress={() => router.back()}
+            style={styles.footerButtonCancel}
+          />
+          <AuroraButton
+            label="Guardar"
+            height={54}
+            loading={isSaving}
+            onPress={() => void handleSave()}
+            style={styles.footerButtonSave}
+          />
+        </View>
+      </View>
+    </View>
   );
 }
 
-const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) =>
-  StyleSheet.create({
-    card: {
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
-      padding: spacing.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      ...shadows.sm,
+const createStyles = (theme: AppTheme) => {
+  const aurora = getAuroraTokens(theme.isDark);
+  const amber = aurora.tones.amber;
+
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: aurora.ground,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingBottom: 28,
+    },
+    body: {
+      marginTop: 18,
     },
     deniedBanner: {
-      backgroundColor: theme.colors.surface,
-      borderRadius: borderRadius.lg,
-      padding: spacing.lg,
+      flexDirection: 'row',
+      gap: 12,
+      marginBottom: 14,
+      padding: 14,
+      borderRadius: 22,
+      backgroundColor: aurora.surface,
       borderWidth: 1,
-      borderColor: theme.colors.error,
-      marginBottom: spacing.md,
+      borderColor: amber.line,
+      boxShadow: `0px 0px 0px 4px ${amber.soft}, ${aurora.shadow}`,
+    },
+    deniedIcon: {
+      marginTop: 1,
+    },
+    deniedCopy: {
+      flex: 1,
+      minWidth: 0,
     },
     deniedTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
-      color: theme.colors.error,
-      marginBottom: spacing.xs,
+      ...auroraFont('extrabold'),
+      fontSize: 14.5,
+      lineHeight: 19,
+      color: aurora.text,
     },
     deniedBody: {
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
+      ...auroraFont('medium'),
+      marginTop: 3,
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: aurora.muted,
     },
-    sectionHeader: {
-      marginTop: spacing.md,
-      paddingVertical: spacing.sm,
-      borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
+    deniedButton: {
+      alignSelf: 'flex-start',
+      marginTop: 10,
     },
-    sectionTitle: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textSecondary,
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
+    loaderCard: {
+      overflow: 'hidden',
     },
     loader: {
-      marginVertical: spacing.xl,
+      marginVertical: 36,
+    },
+    pushHero: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      padding: 16,
+      borderRadius: 24,
+      boxShadow: '0px 24px 40px -24px rgba(49, 46, 129, 0.85)',
+    },
+    pushIconTile: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pushCopy: {
+      flex: 1,
+      minWidth: 0,
+    },
+    pushTitle: {
+      ...auroraFont('extrabold'),
+      fontSize: 16,
+      lineHeight: 21,
+      color: '#ffffff',
+    },
+    pushDescription: {
+      ...auroraFont('medium'),
+      marginTop: 2,
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: '#c7d2fe',
+    },
+    groupDimmed: {
+      opacity: 0.55,
+    },
+    sectionLabel: {
+      ...auroraFont('extrabold'),
+      marginTop: 22,
+      marginBottom: 10,
+      marginHorizontal: 6,
+      fontSize: 11,
+      lineHeight: 15,
+      letterSpacing: 1.54,
+      textTransform: 'uppercase',
+      color: aurora.faint,
+    },
+    groupCard: {
+      overflow: 'hidden',
+      paddingVertical: 4,
     },
     settingRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
       alignItems: 'center',
-      paddingVertical: spacing.md,
+      gap: 14,
+      minHeight: 68,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
     },
-    disabledRow: {
-      opacity: 0.5,
+    rowDivider: {
+      borderTopWidth: 1,
+      borderTopColor: aurora.border,
     },
     textContainer: {
       flex: 1,
-      paddingRight: spacing.md,
+      minWidth: 0,
     },
     settingTitle: {
-      fontSize: fontSize.base,
-      fontWeight: '600',
-      color: theme.colors.textPrimary,
-      marginBottom: spacing.xs,
+      ...auroraFont('bold'),
+      fontSize: 15,
+      lineHeight: 20,
+      color: aurora.text,
     },
     settingDescription: {
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
-      lineHeight: 20,
+      ...auroraFont('medium'),
+      marginTop: 2,
+      fontSize: 12.5,
+      lineHeight: 18,
+      color: aurora.faint,
     },
-    divider: {
-      height: 1,
-      backgroundColor: theme.colors.border,
-      marginVertical: spacing.sm,
+    footer: {
+      paddingTop: 12,
+      backgroundColor: aurora.glass,
+      borderTopWidth: 1,
+      borderTopColor: aurora.border,
     },
     footerActions: {
       flexDirection: 'row',
-      gap: spacing.md,
+      gap: 10,
     },
-    footerButton: {
+    footerButtonCancel: {
       flex: 1,
     },
+    footerButtonSave: {
+      flex: 1.5,
+    },
   });
+};
+
+const styles = StyleSheet.create({
+  switchTrack: {
+    width: 52,
+    height: 32,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  switchThumb: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#ffffff',
+    boxShadow: '0px 2px 6px rgba(15, 23, 42, 0.25)',
+  },
+});

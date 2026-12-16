@@ -8,13 +8,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { borderRadius, colors, fontSize, spacing } from '../../constants/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   formatLocalDate,
   parseLocalDate,
   toLocalDateKey,
 } from '../../utils/date';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { auroraFont, getAuroraTokens, useAurora } from '../../theme/aurora';
+import { AuroraButton, AURORA_SCRIM } from '../aurora';
 import { BirthdateWheelPicker } from './BirthdateWheelPicker';
 
 type CalendarDateInput = Date | string | null | undefined;
@@ -132,8 +134,8 @@ export const CalendarDatePickerPanel: React.FC<CalendarDatePickerPanelProps> = (
   onPendingDateChange,
   onSelect,
 }) => {
-  const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
   const selectedDateKey = toLocalDateKey(selectedDate);
   const initialVisibleDateKey = toLocalDateKey(initialVisibleDate);
   const minDateKey = toLocalDateKey(minDate);
@@ -335,7 +337,7 @@ export const CalendarDatePickerPanel: React.FC<CalendarDatePickerPanelProps> = (
             !canGoToPreviousMonth ? styles.monthNavDisabled : null,
           ]}
         >
-          <Ionicons name="chevron-back-outline" size={20} color={theme.colors.textSecondary} />
+          <Ionicons name="chevron-back-outline" size={20} color={aurora.muted} />
         </Pressable>
 
         <View style={styles.monthSelectorGroup}>
@@ -359,7 +361,7 @@ export const CalendarDatePickerPanel: React.FC<CalendarDatePickerPanelProps> = (
             <Ionicons
               name={selectorMode === 'month' ? 'chevron-up-outline' : 'chevron-down-outline'}
               size={16}
-              color={selectorMode === 'month' ? colors.white : theme.colors.textSecondary}
+              color={selectorMode === 'month' ? aurora.onTone : aurora.muted}
             />
           </Pressable>
 
@@ -383,7 +385,7 @@ export const CalendarDatePickerPanel: React.FC<CalendarDatePickerPanelProps> = (
             <Ionicons
               name={selectorMode === 'year' ? 'chevron-up-outline' : 'chevron-down-outline'}
               size={16}
-              color={selectorMode === 'year' ? colors.white : theme.colors.textSecondary}
+              color={selectorMode === 'year' ? aurora.onTone : aurora.muted}
             />
           </Pressable>
         </View>
@@ -399,7 +401,7 @@ export const CalendarDatePickerPanel: React.FC<CalendarDatePickerPanelProps> = (
             !canGoToNextMonth ? styles.monthNavDisabled : null,
           ]}
         >
-          <Ionicons name="chevron-forward-outline" size={20} color={theme.colors.textSecondary} />
+          <Ionicons name="chevron-forward-outline" size={20} color={aurora.muted} />
         </Pressable>
       </View>
 
@@ -644,11 +646,20 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
   onSelect,
   ...panelProps
 }) => {
-  const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const aurora = useAurora();
+  const insets = useSafeAreaInsets();
   const [pendingDate, setPendingDate] = useState<Date | null>(null);
   const usesBirthdateFlow = pickerFlow === 'birthdate';
   const needsConfirmation = usesBirthdateFlow || requireConfirmation;
+  const selectedDateInput = panelProps.selectedDate;
+  const parsedChosenDate =
+    typeof selectedDateInput === 'string' || selectedDateInput instanceof Date
+      ? parseLocalDate(toLocalDateKey(selectedDateInput) ?? '')
+      : null;
+  const chosenLabel = parsedChosenDate
+    ? formatLocalDate(parsedChosenDate, { day: 'numeric', month: 'short' })
+    : null;
 
   const handlePendingDateChange = useCallback((date: Date | null) => {
     setPendingDate((current) => {
@@ -695,16 +706,23 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
       <View style={styles.overlay} pointerEvents="box-none">
         <Pressable style={styles.backdrop} onPress={onClose} />
 
-        <View style={styles.card}>
+        <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, 10) + 16 }]}>
+          <View style={styles.grabber} />
           <View style={styles.header}>
             <View style={styles.headerCopy}>
-              <Text style={styles.title}>{title}</Text>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               {resolvedSubtitle ? <Text style={styles.subtitle}>{resolvedSubtitle}</Text> : null}
             </View>
 
-            <Pressable onPress={onClose} style={styles.closeButton}>
-              <Ionicons name="close-outline" size={22} color={theme.colors.textSecondary} />
-            </Pressable>
+            {chosenLabel ? (
+              <View style={[styles.chosenPill, { backgroundColor: aurora.tones.violet.soft }]}>
+                <Text style={[styles.chosenPillText, { color: aurora.tones.violet.ink }]}>{chosenLabel}</Text>
+              </View>
+            ) : (
+              <Pressable onPress={onClose} style={styles.closeButton}>
+                <Ionicons name="close-outline" size={22} color={aurora.muted} />
+              </Pressable>
+            )}
           </View>
 
           {usesBirthdateFlow ? (
@@ -726,24 +744,32 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
           <View style={styles.footer}>
             {needsConfirmation ? (
               <>
-                <Pressable onPress={onClose} style={styles.cancelButton}>
-                  <Text style={styles.cancelButtonText}>Cancelar</Text>
-                </Pressable>
-                <Pressable
+                <AuroraButton
+                  label="Cancelar"
+                  variant="outline"
+                  tone="neutral"
+                  height={50}
+                  onPress={onClose}
+                  style={styles.footerButton}
+                />
+                <AuroraButton
+                  label="Confirmar fecha"
+                  icon="checkmark"
+                  tone="violet"
+                  height={50}
                   onPress={handleConfirm}
                   disabled={!pendingDate}
-                  style={[
-                    styles.doneButton,
-                    !pendingDate ? styles.doneButtonDisabled : null,
-                  ]}
-                >
-                  <Text style={styles.doneButtonText}>Confirmar fecha</Text>
-                </Pressable>
+                  style={styles.footerButtonPrimary}
+                />
               </>
             ) : (
-              <Pressable onPress={onClose} style={styles.doneButton}>
-                <Text style={styles.doneButtonText}>Cerrar</Text>
-              </Pressable>
+              <AuroraButton
+                label="Cerrar"
+                tone="violet"
+                height={50}
+                onPress={onClose}
+                style={styles.footerButtonPrimary}
+              />
             )}
           </View>
         </View>
@@ -752,13 +778,15 @@ export const CalendarDatePickerModal: React.FC<CalendarDatePickerModalProps> = (
   );
 };
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const t = getAuroraTokens(theme.isDark);
+  const violet = t.tones.violet;
+
+  return StyleSheet.create({
     overlay: {
       ...StyleSheet.absoluteFillObject,
-      justifyContent: 'center',
-      paddingHorizontal: spacing.md,
-      backgroundColor: theme.colors.overlay,
+      justifyContent: 'flex-end',
+      backgroundColor: AURORA_SCRIM,
       zIndex: 30,
     },
     backdrop: {
@@ -766,35 +794,49 @@ const createStyles = (theme: AppTheme) =>
     },
     card: {
       width: '100%',
-      maxWidth: 420,
-      minHeight: 500,
-      maxHeight: '82%',
       alignSelf: 'center',
-      borderRadius: borderRadius.xl,
-      backgroundColor: theme.colors.surface,
+      paddingTop: 10,
+      paddingHorizontal: 18,
+      borderTopLeftRadius: 32,
+      borderTopRightRadius: 32,
+      borderBottomLeftRadius: 0,
+      borderBottomRightRadius: 0,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      padding: spacing.lg,
+      borderColor: t.border,
+      backgroundColor: t.surface,
+      boxShadow: '0px -30px 60px -30px rgba(8, 7, 26, 0.6)',
+    },
+    grabber: {
+      alignSelf: 'center',
+      width: 40,
+      height: 5,
+      marginBottom: 14,
+      borderRadius: 3,
+      backgroundColor: t.borderStrong,
     },
     header: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       justifyContent: 'space-between',
-      gap: spacing.md,
-      marginBottom: spacing.md,
+      gap: 12,
     },
     headerCopy: {
       flex: 1,
+      minWidth: 0,
     },
     title: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      fontSize: 21,
+      lineHeight: 26,
+      letterSpacing: -0.2,
+      color: t.text,
     },
     subtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      color: theme.colors.textMuted,
+      ...auroraFont('medium'),
+      marginTop: 4,
+      fontSize: 13,
+      lineHeight: 19,
+      color: t.muted,
     },
     closeButton: {
       width: 36,
@@ -802,22 +844,37 @@ const createStyles = (theme: AppTheme) =>
       borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
+      backgroundColor: t.surface2,
+    },
+    chosenPill: {
+      alignSelf: 'flex-start',
+      height: 32,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chosenPillText: {
+      ...auroraFont('extrabold'),
+      fontSize: 13,
     },
     monthHeader: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: spacing.md,
-      marginBottom: spacing.md,
+      gap: 12,
+      marginTop: 18,
+      marginBottom: 14,
     },
     monthNav: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
+      width: 44,
+      height: 44,
+      borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: theme.colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: t.border,
+      backgroundColor: t.surface2,
     },
     monthNavDisabled: {
       opacity: 0.35,
@@ -827,7 +884,7 @@ const createStyles = (theme: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.sm,
+      gap: 8,
     },
     monthSelectorButton: {
       flex: 1,
@@ -835,75 +892,74 @@ const createStyles = (theme: AppTheme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      borderRadius: borderRadius.full,
+      gap: 6,
+      paddingHorizontal: 12,
+      borderRadius: 999,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
+      borderColor: t.border,
+      backgroundColor: t.surface2,
     },
     yearSelectorButton: {
-      minWidth: 86,
+      minWidth: 76,
       minHeight: 38,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      borderRadius: borderRadius.full,
+      gap: 6,
+      paddingHorizontal: 12,
+      borderRadius: 999,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
+      borderColor: t.border,
+      backgroundColor: t.surface2,
     },
     monthSelectorButtonActive: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primary,
+      borderColor: violet.line,
+      backgroundColor: violet.soft,
     },
     monthSelectorText: {
-      flexShrink: 1,
-      fontSize: fontSize.sm,
-      lineHeight: 18,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      fontSize: 17,
+      lineHeight: 21,
+      color: t.text,
       textTransform: 'capitalize',
     },
     yearSelectorText: {
-      fontSize: fontSize.sm,
+      ...auroraFont('extrabold'),
+      fontSize: 13,
       lineHeight: 18,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      color: t.text,
     },
     monthSelectorTextActive: {
-      color: colors.white,
+      color: violet.ink,
     },
     selectorPanel: {
       minHeight: 294,
       justifyContent: 'center',
-      borderRadius: borderRadius.lg,
+      borderRadius: 22,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.inputBackground,
-      padding: spacing.sm,
+      borderColor: t.border,
+      backgroundColor: t.surface2,
+      padding: 10,
     },
     monthGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.sm,
+      gap: 8,
     },
     monthOption: {
       width: '30.9%',
-      minHeight: 42,
+      minHeight: 46,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: borderRadius.md,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
+      borderColor: t.border,
+      backgroundColor: t.surface,
     },
     monthOptionText: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-      color: theme.colors.textSecondary,
+      ...auroraFont('bold'),
+      fontSize: 13,
+      color: t.text,
       textTransform: 'capitalize',
     },
     yearScroll: {
@@ -912,89 +968,56 @@ const createStyles = (theme: AppTheme) =>
     yearGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.sm,
+      gap: 8,
       width: '100%',
     },
     yearOption: {
       width: '22.5%',
-      height: YEAR_ROW_HEIGHT,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: borderRadius.full,
+      borderRadius: 999,
       borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-    },
-    decadeRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.xs,
-      marginBottom: spacing.sm,
-    },
-    decadeChip: {
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surface,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-    },
-    decadeChipActive: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primary,
-    },
-    decadeChipText: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.textSecondary,
-    },
-    decadeChipTextActive: {
-      color: colors.white,
-    },
-    decadeSection: {
-      marginBottom: spacing.sm,
-    },
-    decadeTitle: {
-      marginBottom: spacing.sm,
-      fontSize: fontSize.xs,
-      fontWeight: '600',
-      textAlign: 'center',
+      borderColor: t.border,
+      backgroundColor: t.surface,
     },
     yearOptionText: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-      color: theme.colors.textSecondary,
+      ...auroraFont('bold'),
+      fontSize: 13,
+      color: t.text,
     },
     selectorOptionActive: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primary,
+      borderColor: violet.tone,
+      backgroundColor: violet.soft,
     },
     selectorOptionDisabled: {
       opacity: 0.35,
     },
     selectorOptionTextActive: {
-      color: colors.white,
+      color: violet.ink,
     },
     selectorOptionTextDisabled: {
-      color: theme.colors.iconMuted,
+      color: t.faint,
     },
     weekdaysRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      marginBottom: spacing.sm,
+      marginTop: 14,
+      marginBottom: 6,
     },
     weekday: {
       width: '14.2857%',
       textAlign: 'center',
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.iconMuted,
+      ...auroraFont('extrabold'),
+      fontSize: 11.5,
+      color: t.faint,
     },
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
       flexGrow: 1,
       alignContent: 'space-between',
+      rowGap: 4,
     },
     day: {
       width: '14.2857%',
@@ -1003,189 +1026,50 @@ const createStyles = (theme: AppTheme) =>
       justifyContent: 'center',
     },
     dayDisabled: {
-      opacity: 0.32,
+      opacity: 0.3,
     },
     dayInner: {
       width: 38,
       height: 38,
-      borderRadius: borderRadius.full,
+      borderRadius: 12,
       alignItems: 'center',
       justifyContent: 'center',
       overflow: 'hidden',
     },
     dayOutsideMonth: {
-      backgroundColor: theme.colors.surfaceAlt,
+      backgroundColor: t.surface2,
     },
     daySelected: {
-      backgroundColor: theme.colors.primary,
-      borderRadius: borderRadius.full,
+      backgroundColor: violet.tone,
+      borderRadius: 12,
     },
     dayText: {
-      fontSize: fontSize.sm,
-      fontWeight: '600',
-      color: theme.colors.textSecondary,
+      ...auroraFont('bold'),
+      fontSize: 15,
+      color: t.text,
     },
     dayTextOutsideMonth: {
-      color: theme.colors.iconMuted,
+      color: t.faint,
     },
     dayTextDisabled: {
-      color: theme.colors.iconMuted,
+      color: t.faint,
     },
     dayTextSelected: {
-      color: colors.white,
+      color: t.onTone,
     },
     footer: {
-      marginTop: spacing.md,
+      marginTop: 20,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'flex-end',
-      gap: spacing.sm,
+      gap: 10,
     },
-    cancelButton: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.full,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
+    footerButton: {
+      flex: 1,
     },
-    cancelButtonText: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-      color: theme.colors.textSecondary,
-    },
-    doneButton: {
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.primary,
-    },
-    doneButtonDisabled: {
-      opacity: 0.45,
-    },
-    doneButtonText: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-      color: colors.white,
-    },
-    birthdateWizard: {
-      gap: spacing.md,
-    },
-    wizardStepper: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    wizardStepConnector: {
-      width: 18,
-      height: 2,
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.border,
-    },
-    wizardStepConnectorCompleted: {
-      backgroundColor: theme.colors.primary,
-    },
-    wizardStepPill: {
-      minWidth: 72,
-      alignItems: 'center',
-      gap: spacing.xs,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: spacing.xs,
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-    },
-    wizardStepPillActive: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.primary,
-    },
-    wizardStepPillCompleted: {
-      borderColor: theme.colors.primary,
-      backgroundColor: theme.colors.surface,
-    },
-    wizardStepNumber: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      overflow: 'hidden',
-      textAlign: 'center',
-      lineHeight: 22,
-      fontSize: fontSize.xs,
-      fontWeight: '800',
-      color: theme.colors.textMuted,
-      backgroundColor: theme.colors.surface,
-    },
-    wizardStepNumberActive: {
-      color: colors.white,
-      backgroundColor: 'rgba(255, 255, 255, 0.24)',
-    },
-    wizardStepLabel: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.textMuted,
-    },
-    wizardStepLabelActive: {
-      color: colors.white,
-    },
-    wizardHint: {
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textSecondary,
-      textAlign: 'center',
-    },
-    wizardBackButton: {
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    wizardBackButtonText: {
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-      color: theme.colors.primary,
-    },
-    wizardMonthContext: {
-      marginBottom: spacing.sm,
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-      textAlign: 'center',
-      textTransform: 'capitalize',
-    },
-    birthdateDayGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-    },
-    birthdateDay: {
-      width: '14.2857%',
-      minHeight: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    wizardPreview: {
-      borderRadius: borderRadius.lg,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      backgroundColor: theme.colors.surfaceAlt,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      alignItems: 'center',
-      gap: spacing.xs,
-    },
-    wizardPreviewLabel: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      color: theme.colors.textMuted,
-      textTransform: 'uppercase',
-      letterSpacing: 0.4,
-    },
-    wizardPreviewValue: {
-      fontSize: fontSize.base,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
-      textTransform: 'capitalize',
+    footerButtonPrimary: {
+      flex: 1.5,
     },
   });
+};
 
 export default CalendarDatePickerModal;

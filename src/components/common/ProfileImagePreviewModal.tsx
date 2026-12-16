@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -11,15 +12,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  borderRadius,
-  brandColors,
-  fontSize,
-  spacing,
-} from '../../constants/colors';
+import { spacing } from '../../constants/colors';
 import { useAppTheme, useThemedStyles, type AppTheme } from '../../theme';
+import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import { pickProfileImageFromLibrary } from '../../utils/profileImagePicker';
-import { Button } from './Button';
+import { AuroraButton, AuroraIconButton } from '../aurora';
 import { clamp } from '../../utils/math';
 
 interface ProfileImagePreviewModalProps {
@@ -42,6 +39,7 @@ export const ProfileImagePreviewModal: React.FC<ProfileImagePreviewModalProps> =
   const { width, height } = useWindowDimensions();
   const { theme } = useAppTheme();
   const styles = useThemedStyles(createStyles);
+  const aurora = getAuroraTokens(theme.isDark);
   const [hasImageError, setHasImageError] = useState(false);
   const [imageAspectRatio, setImageAspectRatio] = useState(1);
   const resolvedImageUrl = imageUrl ?? undefined;
@@ -76,7 +74,7 @@ export const ProfileImagePreviewModal: React.FC<ProfileImagePreviewModalProps> =
       if (result.status === 'permission_denied') {
         Alert.alert(
           'Permiso requerido',
-          'Necesitamos acceso a tu galeria para actualizar tu foto de perfil.',
+          'Necesitamos acceso a tu galería para actualizar tu foto de perfil.',
         );
         return;
       }
@@ -136,17 +134,15 @@ export const ProfileImagePreviewModal: React.FC<ProfileImagePreviewModalProps> =
     : 'Aún no tienes foto de perfil.';
   const emptyText = hasImageError
     ? 'Puedes cerrar esta vista o elegir otra imagen.'
-    : 'Agrega una foto para que tu perfil se vea mas personal.';
+    : 'Agrega una foto para que tu perfil se vea más personal.';
   const emptyActionLabel = hasImageError ? 'Elegir otra foto' : 'Elegir una foto';
   const subtitle = canEditImage
     ? 'Puedes actualizarla desde aquí.'
     : 'Vista previa de tu foto actual.';
-  const headerGlowColors = theme.isDark
-    ? (['rgba(103,182,223,0.18)', 'rgba(103,182,223,0.05)', 'rgba(0,0,0,0)'] as const)
-    : (['rgba(103,182,223,0.16)', 'rgba(103,182,223,0.04)', 'rgba(255,255,255,0)'] as const);
+  const emptyTone = hasImageError ? aurora.tones.rose : aurora.tones.blue;
   const stageColors = theme.isDark
-    ? (['rgba(6, 13, 24, 0.98)', 'rgba(16, 26, 43, 0.96)'] as const)
-    : (['#ecf5ff', '#f9fbff'] as const);
+    ? (['#111b33', '#1d1230'] as const)
+    : (['#eef2ff', '#fdf2f8'] as const);
 
   return (
     <Modal
@@ -163,31 +159,25 @@ export const ProfileImagePreviewModal: React.FC<ProfileImagePreviewModalProps> =
           disabled={isUploading}
         />
 
-        <View style={[styles.card, { maxWidth: modalWidth }]}>
-          <LinearGradient
-            colors={headerGlowColors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.cardGlow}
-          />
-
-          <Pressable
-            onPress={handleDismiss}
-            style={[
-              styles.closeButton,
-              isUploading ? styles.actionDisabled : null,
-            ]}
-            disabled={isUploading}
-          >
-            <Ionicons name="close" size={20} color={theme.colors.textPrimary} />
-          </Pressable>
-
+        <View
+          accessibilityViewIsModal
+          accessibilityLabel="Foto de perfil"
+          style={[styles.card, { maxWidth: modalWidth }]}
+        >
           <View style={styles.header}>
-            <Text style={styles.eyebrow}>Foto de perfil</Text>
-            <Text numberOfLines={2} style={styles.title}>
-              {title || 'Tu perfil'}
-            </Text>
-            <Text style={styles.subtitle}>{subtitle}</Text>
+            <View style={styles.headerCopy}>
+              <Text style={styles.eyebrow}>Foto de perfil</Text>
+              <Text numberOfLines={2} style={styles.title}>
+                {title || 'Tu perfil'}
+              </Text>
+              <Text style={styles.subtitle}>{subtitle}</Text>
+            </View>
+            <AuroraIconButton
+              icon="close"
+              accessibilityLabel="Cerrar"
+              disabled={isUploading}
+              onPress={handleDismiss}
+            />
           </View>
 
           <View style={styles.stageSection}>
@@ -195,94 +185,104 @@ export const ProfileImagePreviewModal: React.FC<ProfileImagePreviewModalProps> =
               colors={stageColors}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={[styles.stageShell, { height: stageHeight }]}
+              style={[styles.stage, { height: stageHeight }]}
             >
-              <View style={styles.stageChrome}>
-                {canRenderImage ? (
-                  <Image
-                    source={{ uri: resolvedImageUrl }}
-                    style={styles.image}
-                    resizeMode="contain"
-                    onError={() => setHasImageError(true)}
-                  />
-                ) : (
-                  <View style={styles.emptyState}>
-                    <View style={styles.emptyIconWrap}>
-                      <Ionicons
-                        name={hasImageError ? 'warning-outline' : 'image-outline'}
-                        size={28}
-                        color={theme.colors.icon}
-                      />
-                    </View>
-                    <Text style={styles.emptyTitle}>{emptyTitle}</Text>
-                    <Text style={styles.emptyText}>{emptyText}</Text>
-                    {canEditImage ? (
-                      <Pressable
-                        onPress={() => {
-                          void handlePickImage();
-                        }}
-                        style={[
-                          styles.inlineAction,
-                          isUploading ? styles.actionDisabled : null,
-                        ]}
-                        disabled={isUploading}
-                      >
-                        <Ionicons
-                          name="camera-outline"
-                          size={16}
-                          color={theme.colors.primary}
-                        />
-                        <Text style={styles.inlineActionText}>{emptyActionLabel}</Text>
-                      </Pressable>
-                    ) : null}
+              {canRenderImage ? (
+                <Image
+                  source={{ uri: resolvedImageUrl }}
+                  style={styles.image}
+                  resizeMode="contain"
+                  accessibilityLabel="Tu foto de perfil actual"
+                  onError={() => setHasImageError(true)}
+                />
+              ) : (
+                <View style={styles.emptyState}>
+                  <View
+                    style={[
+                      styles.emptyIconWrap,
+                      { backgroundColor: emptyTone.soft, borderColor: emptyTone.line },
+                    ]}
+                  >
+                    <Ionicons
+                      name={hasImageError ? 'warning-outline' : 'image-outline'}
+                      size={28}
+                      color={emptyTone.ink}
+                    />
                   </View>
-                )}
-              </View>
+                  <Text style={styles.emptyTitle}>{emptyTitle}</Text>
+                  <Text style={styles.emptyText}>{emptyText}</Text>
+                  {canEditImage ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={emptyActionLabel}
+                      accessibilityState={{ disabled: isUploading }}
+                      onPress={() => {
+                        void handlePickImage();
+                      }}
+                      style={({ pressed }) => [
+                        styles.inlineAction,
+                        pressed ? styles.inlineActionPressed : null,
+                        isUploading ? styles.actionDisabled : null,
+                      ]}
+                      disabled={isUploading}
+                    >
+                      <Ionicons
+                        name="camera-outline"
+                        size={16}
+                        color={aurora.tones.blue.ink}
+                      />
+                      <Text style={styles.inlineActionText}>{emptyActionLabel}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              )}
+
+              {isUploading ? (
+                <View
+                  accessible
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Subiendo tu foto"
+                  style={styles.uploadingOverlay}
+                >
+                  <ActivityIndicator size="large" color="#ffffff" />
+                  <Text style={styles.uploadingText}>Subiendo tu foto…</Text>
+                </View>
+              ) : null}
             </LinearGradient>
           </View>
 
           <View style={styles.footer}>
             {canEditImage ? (
               <>
-                <Button
-                  title="Cerrar"
-                  variant="secondary"
-                  appearance="profile"
+                <AuroraButton
+                  label="Cerrar"
+                  variant="outline"
+                  tone="neutral"
+                  height={54}
                   onPress={handleDismiss}
-                  fullWidth
                   disabled={isUploading}
                   style={styles.footerButton}
                 />
-
-                <Button
-                  title="Cambiar foto"
-                  appearance="profile"
+                <AuroraButton
+                  label="Cambiar foto"
+                  icon="camera-outline"
+                  height={54}
+                  loading={isUploading}
                   onPress={() => {
                     void handlePickImage();
                   }}
-                  isLoading={isUploading}
-                  fullWidth
-                  style={styles.footerButton}
-                  icon={
-                    isUploading ? undefined : (
-                      <Ionicons
-                        name="camera-outline"
-                        size={18}
-                        color="#ffffff"
-                      />
-                    )
-                  }
+                  style={styles.footerButtonWide}
                 />
               </>
             ) : (
-              <Button
-                title="Cerrar"
-                variant="secondary"
-                appearance="profile"
+              <AuroraButton
+                label="Cerrar"
+                variant="outline"
+                tone="neutral"
+                height={54}
                 onPress={handleDismiss}
-                fullWidth
                 disabled={isUploading}
-                style={styles.footerButtonSingle}
+                style={styles.footerButton}
               />
             )}
           </View>
@@ -292,8 +292,9 @@ export const ProfileImagePreviewModal: React.FC<ProfileImagePreviewModalProps> =
   );
 };
 
-const createStyles = (theme: AppTheme) =>
-  StyleSheet.create({
+const createStyles = (theme: AppTheme) => {
+  const aurora = getAuroraTokens(theme.isDark);
+  return StyleSheet.create({
     overlay: {
       ...StyleSheet.absoluteFillObject,
       justifyContent: 'center',
@@ -302,107 +303,65 @@ const createStyles = (theme: AppTheme) =>
     },
     backdrop: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: theme.isDark
-        ? 'rgba(2, 6, 23, 0.84)'
-        : 'rgba(15, 23, 42, 0.62)',
+      backgroundColor: 'rgba(6, 12, 24, 0.55)',
     },
     card: {
       position: 'relative',
       width: '100%',
       maxHeight: '92%',
       alignSelf: 'center',
-      borderRadius: 30,
-      backgroundColor: theme.isDark ? '#0c1627' : '#f8fbff',
+      borderRadius: 32,
+      backgroundColor: aurora.surface,
       borderWidth: 1,
-      borderColor: theme.isDark
-        ? 'rgba(103, 182, 223, 0.2)'
-        : 'rgba(103, 182, 223, 0.24)',
+      borderColor: aurora.border,
       overflow: 'hidden',
-      shadowColor: theme.isDark ? '#000000' : brandColors.navy,
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: theme.isDark ? 0.38 : 0.18,
-      shadowRadius: 22,
-      elevation: 14,
-    },
-    cardGlow: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      height: 180,
-    },
-    closeButton: {
-      position: 'absolute',
-      top: spacing.md,
-      right: spacing.md,
-      zIndex: 3,
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: theme.isDark
-        ? 'rgba(255,255,255,0.05)'
-        : 'rgba(255,255,255,0.94)',
-      borderWidth: 1,
-      borderColor: theme.isDark
-        ? 'rgba(255,255,255,0.08)'
-        : 'rgba(24, 47, 80, 0.12)',
-      shadowColor: theme.isDark ? '#000000' : brandColors.navy,
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: theme.isDark ? 0.22 : 0.1,
-      shadowRadius: 16,
-      elevation: 4,
+      boxShadow: '0px 40px 80px -40px rgba(6, 12, 24, 0.9)',
     },
     header: {
-      paddingHorizontal: spacing.lg,
-      paddingTop: spacing.xl,
-      paddingBottom: spacing.md,
-      paddingRight: 88,
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 12,
+      paddingTop: 20,
+      paddingLeft: 20,
+      paddingRight: 16,
+    },
+    headerCopy: {
+      flex: 1,
+      minWidth: 0,
     },
     eyebrow: {
-      fontSize: fontSize.xs,
-      fontWeight: '700',
-      letterSpacing: 0.9,
+      ...auroraFont('extrabold'),
+      fontSize: 11,
+      lineHeight: 15,
+      letterSpacing: 1.5,
       textTransform: 'uppercase',
-      color: theme.colors.primary,
-      marginBottom: 6,
+      color: aurora.tones.blue.ink,
     },
     title: {
-      fontSize: fontSize['2xl'],
-      lineHeight: 30,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      marginTop: 4,
+      fontSize: 22,
+      lineHeight: 26,
+      letterSpacing: -0.4,
+      color: aurora.text,
     },
     subtitle: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
-      lineHeight: 20,
-      color: theme.colors.textMuted,
+      ...auroraFont('medium'),
+      marginTop: 3,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: aurora.muted,
     },
     stageSection: {
-      paddingHorizontal: spacing.lg,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.md,
     },
-    stageShell: {
+    stage: {
       width: '100%',
-      borderRadius: 28,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: theme.isDark
-        ? 'rgba(255,255,255,0.08)'
-        : 'rgba(24, 47, 80, 0.08)',
-    },
-    stageChrome: {
-      flex: 1,
-      borderRadius: 22,
+      borderRadius: 26,
       overflow: 'hidden',
-      backgroundColor: theme.isDark
-        ? 'rgba(3, 8, 16, 0.92)'
-        : 'rgba(255,255,255,0.9)',
       borderWidth: 1,
-      borderColor: theme.isDark
-        ? 'rgba(255,255,255,0.06)'
-        : 'rgba(24, 47, 80, 0.06)',
+      borderColor: aurora.border,
     },
     image: {
       width: '100%',
@@ -416,64 +375,83 @@ const createStyles = (theme: AppTheme) =>
       paddingVertical: spacing.xl,
     },
     emptyIconWrap: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
+      width: 64,
+      height: 64,
+      borderRadius: 22,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: theme.colors.primarySoft,
       borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
       marginBottom: spacing.md,
     },
     emptyTitle: {
-      fontSize: fontSize.lg,
-      fontWeight: '700',
-      color: theme.colors.textPrimary,
+      ...auroraFont('extrabold'),
+      fontSize: 16,
+      lineHeight: 21,
+      color: aurora.text,
       textAlign: 'center',
     },
     emptyText: {
-      marginTop: spacing.xs,
-      fontSize: fontSize.sm,
+      ...auroraFont('medium'),
+      marginTop: 4,
+      fontSize: 13.5,
       lineHeight: 20,
-      color: theme.colors.textMuted,
+      color: aurora.muted,
       textAlign: 'center',
-      maxWidth: 280,
+      maxWidth: 250,
     },
     inlineAction: {
       marginTop: spacing.md,
+      height: 44,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
+      gap: 8,
       paddingHorizontal: spacing.md,
-      paddingVertical: spacing.sm,
-      borderRadius: borderRadius.full,
-      backgroundColor: theme.colors.primarySoft,
+      borderRadius: 14,
+      backgroundColor: aurora.surface,
       borderWidth: 1,
-      borderColor: theme.colors.primaryBorder,
+      borderColor: aurora.tones.blue.line,
+    },
+    inlineActionPressed: {
+      opacity: 0.8,
+      transform: [{ scale: 0.97 }],
     },
     inlineActionText: {
-      marginLeft: spacing.xs,
-      fontSize: fontSize.sm,
-      fontWeight: '700',
-      color: theme.colors.primary,
+      ...auroraFont('extrabold'),
+      fontSize: 14,
+      lineHeight: 19,
+      color: aurora.tones.blue.ink,
+    },
+    uploadingOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      backgroundColor: 'rgba(6, 12, 24, 0.45)',
+    },
+    uploadingText: {
+      ...auroraFont('extrabold'),
+      fontSize: 14,
+      lineHeight: 19,
+      color: '#ffffff',
     },
     footer: {
       flexDirection: 'row',
-      paddingHorizontal: spacing.lg,
+      gap: 10,
+      paddingHorizontal: spacing.md,
       paddingTop: spacing.md,
-      paddingBottom: spacing.lg,
-      gap: spacing.sm,
+      paddingBottom: spacing.md,
     },
     footerButton: {
       flex: 1,
     },
-    footerButtonSingle: {
-      flex: 1,
+    footerButtonWide: {
+      flex: 1.4,
     },
     actionDisabled: {
       opacity: 0.58,
     },
   });
+};
 
 export default ProfileImagePreviewModal;
