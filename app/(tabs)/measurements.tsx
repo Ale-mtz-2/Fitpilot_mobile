@@ -34,6 +34,7 @@ import {
 import { MeasurementBodyPanel } from '../../src/components/measurements/MeasurementBodyPanel';
 import { MeasurementGlucosePanel } from '../../src/components/measurements/MeasurementGlucosePanel';
 import { MeasurementOverview } from '../../src/components/measurements/MeasurementOverview';
+import { ProgressMediaPanel } from '../../src/components/progress-media/ProgressMediaPanel';
 import { auroraFont, auroraType, getAuroraTokens, useAurora } from '../../src/theme/aurora';
 import { ConnectedHealthFeedbackDetail } from '../../src/components/connected-health';
 import {
@@ -100,7 +101,7 @@ import {
 
 const HISTORY_PAGE_SIZE = 20;
 
-type MeasurementsTab = 'summary' | 'body' | 'glucose' | 'health';
+type MeasurementsTab = 'summary' | 'body' | 'glucose' | 'health' | 'photos';
 type MeasurementCreateAction = 'body' | 'glucose';
 
 const MEASUREMENTS_TABS = [
@@ -108,6 +109,7 @@ const MEASUREMENTS_TABS = [
   { key: 'body', label: 'Corporal' },
   { key: 'glucose', label: 'Glucosa' },
   { key: 'health', label: 'Salud' },
+  { key: 'photos', label: 'Fotos' },
 ] satisfies { key: MeasurementsTab; label: string }[];
 
 // Las unidades que de verdad ve el usuario. El nombre de la preferencia ("Mexico") no dice
@@ -118,7 +120,13 @@ const UNIT_SYSTEM_LABELS: Record<MeasurementPreference, string> = {
 };
 
 const resolveTabParam = (value: string | undefined): MeasurementsTab | null => {
-  if (value === 'summary' || value === 'body' || value === 'glucose' || value === 'health') {
+  if (
+    value === 'summary' ||
+    value === 'body' ||
+    value === 'glucose' ||
+    value === 'health' ||
+    value === 'photos'
+  ) {
     return value;
   }
   return null;
@@ -882,7 +890,7 @@ export default function MeasurementsScreen() {
               <Text style={styles.eyebrow}>MEDIDAS</Text>
               <Text style={styles.title}>Tu cuerpo</Text>
               <Text style={styles.subtitle}>
-                Composición, glucosa y salud
+                Composición, glucosa, salud y fotos
               </Text>
               <Text style={styles.preferenceText}>
                 {UNIT_SYSTEM_LABELS[measurementPreference]}
@@ -927,6 +935,8 @@ export default function MeasurementsScreen() {
           ) : null}
 
           {activeTab === 'health' ? <ConnectedHealthFeedbackDetail /> : null}
+
+          {activeTab === 'photos' ? <ProgressMediaPanel /> : null}
 
           {activeTab === 'body' ? (
             <>

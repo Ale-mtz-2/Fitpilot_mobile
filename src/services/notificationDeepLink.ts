@@ -5,6 +5,7 @@ const ALLOWED_PATH_PREFIXES = [
   '/(tabs)',
   '/profile',
   '/measurements',
+  '/progress',
   '/recipes',
   '/recommendations',
   '/workout',
