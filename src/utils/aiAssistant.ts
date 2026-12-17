@@ -139,7 +139,7 @@ export const describeAiAssistantError = (error: ApiError | undefined): string =>
 };
 
 export const AI_ASSISTANT_SUGGESTIONS = [
-  '¿Para qué sirve la vitamina A?',
+  '¿Qué pido si hoy como fuera de casa?',
   '¿Qué como antes de entrenar hoy?',
   '¿Cómo voy con mi proteína del día?',
   'Explícame mi rutina de esta semana',
