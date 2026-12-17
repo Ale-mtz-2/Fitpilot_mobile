@@ -1,4 +1,7 @@
+import type { ApiError } from '../types';
 import type {
+  AiAssistantContextSource,
+  AiAssistantContextStatuses,
   AiAssistantMessage,
   AiAssistantRequestMessage,
   AiAssistantRole,
@@ -80,6 +83,59 @@ export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => 
   }
 
   return messages.slice(-AI_ASSISTANT_MAX_STORED_MESSAGES);
+};
+
+const CONTEXT_LABELS: Record<AiAssistantContextSource, string> = {
+  profile: 'tu perfil',
+  diet: 'tu dieta de hoy',
+  training: 'tu entrenamiento',
+};
+
+/**
+ * Names the context sources the backend could not read for the last answer,
+ * or null. A source the client simply has no data for is not mentioned.
+ */
+export const describeUnavailableContext = (
+  context: AiAssistantContextStatuses | null | undefined,
+): string | null => {
+  if (!context) {
+    return null;
+  }
+  const failed = (Object.keys(CONTEXT_LABELS) as AiAssistantContextSource[])
+    .filter((source) => context[source] === 'error')
+    .map((source) => CONTEXT_LABELS[source]);
+  if (failed.length <= 1) {
+    return failed[0] ?? null;
+  }
+  return `${failed.slice(0, -1).join(', ')} y ${failed[failed.length - 1]}`;
+};
+
+/** Text for the error box under the conversation. */
+export const describeAiAssistantError = (error: ApiError | undefined): string => {
+  switch (error?.code) {
+    case 'AI_ASSISTANT_USER_LIMIT':
+      return 'Llegaste al límite diario de mensajes. Podrás volver a preguntar en unas horas.';
+    case 'AI_ASSISTANT_QUOTA_EXHAUSTED':
+      return 'El asistente alcanzó su límite de uso de hoy. Vuelve a intentarlo más tarde.';
+    case 'AI_ASSISTANT_BUSY':
+      return 'El asistente está saturado en este momento. Inténtalo de nuevo en unos minutos.';
+    case 'OFFLINE':
+    case 'NETWORK_ERROR':
+      return error.message;
+    default:
+      break;
+  }
+
+  switch (error?.status) {
+    case 429:
+      return 'Has enviado muchos mensajes seguidos. Espera un momento e inténtalo de nuevo.';
+    case 503:
+      return 'El asistente no está disponible en este momento. Inténtalo de nuevo en unos minutos.';
+    case 403:
+      return 'El asistente solo está disponible para clientes.';
+    default:
+      return 'No pudimos obtener una respuesta. Inténtalo de nuevo.';
+  }
 };
 
 export const AI_ASSISTANT_SUGGESTIONS = [

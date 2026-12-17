@@ -23,7 +23,7 @@ import { useAuthStore } from '../src/store/authStore';
 import { useAiAssistantStore } from '../src/store/aiAssistantStore';
 import { useAppTheme, useThemedStyles } from '../src/theme';
 import { auroraFont, getAuroraTokens } from '../src/theme/aurora';
-import { AI_ASSISTANT_SUGGESTIONS } from '../src/utils/aiAssistant';
+import { AI_ASSISTANT_SUGGESTIONS, describeUnavailableContext } from '../src/utils/aiAssistant';
 import type { AiAssistantMessage } from '../src/types/aiAssistant';
 
 function AiAssistantScreen() {
@@ -65,12 +65,7 @@ function AiAssistantScreen() {
     );
   }, [clear]);
 
-  const missingContext =
-    lastContext && (!lastContext.diet || !lastContext.training)
-      ? [!lastContext.diet ? 'tu dieta de hoy' : null, !lastContext.training ? 'tu entrenamiento' : null]
-          .filter(Boolean)
-          .join(' y ')
-      : null;
+  const missingContext = describeUnavailableContext(lastContext);
 
   const isEmpty = isHydrated && messages.length === 0;
 
@@ -105,7 +100,7 @@ function AiAssistantScreen() {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <FlatList
           ref={listRef}

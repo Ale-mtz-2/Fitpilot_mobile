@@ -5,11 +5,12 @@ import {
   saveAiAssistantHistory,
   sendAiAssistantMessages,
 } from '../services/aiAssistant';
-import { buildRequestMessages, createAiAssistantMessage } from '../utils/aiAssistant';
-import type {
-  AiAssistantContextAvailability,
-  AiAssistantMessage,
-} from '../types/aiAssistant';
+import {
+  buildRequestMessages,
+  createAiAssistantMessage,
+  describeAiAssistantError,
+} from '../utils/aiAssistant';
+import type { AiAssistantContextStatuses, AiAssistantMessage } from '../types/aiAssistant';
 import type { ApiError } from '../types';
 
 type AiAssistantState = {
@@ -19,28 +20,13 @@ type AiAssistantState = {
   isHydrated: boolean;
   /** Message shown under the conversation when the last request failed. */
   errorMessage: string | null;
-  /** Which context sources the last answer used; null before the first answer. */
-  lastContext: AiAssistantContextAvailability | null;
+  /** How each context source fared for the last answer; null before the first answer. */
+  lastContext: AiAssistantContextStatuses | null;
 
   hydrate: (userId: string) => Promise<void>;
   send: (text: string) => Promise<void>;
   retry: () => Promise<void>;
   clear: () => Promise<void>;
-};
-
-const friendlyError = (error: ApiError | undefined): string => {
-  switch (error?.status) {
-    case 429:
-      return 'Has enviado muchos mensajes seguidos. Espera un momento e inténtalo de nuevo.';
-    case 503:
-      return 'El asistente no está disponible en este momento. Inténtalo de nuevo en unos minutos.';
-    case 403:
-      return 'El asistente solo está disponible para clientes.';
-    default:
-      return error?.code === 'OFFLINE' || error?.code === 'NETWORK_ERROR'
-        ? error.message
-        : 'No pudimos obtener una respuesta. Inténtalo de nuevo.';
-  }
 };
 
 export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
@@ -89,7 +75,7 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
         return {
           messages,
           isSending: false,
-          errorMessage: friendlyError(error as ApiError),
+          errorMessage: describeAiAssistantError(error as ApiError),
         };
       });
       persist();

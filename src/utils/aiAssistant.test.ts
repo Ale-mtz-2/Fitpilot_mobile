@@ -6,6 +6,8 @@ import {
   AI_ASSISTANT_MAX_STORED_MESSAGES,
   buildRequestMessages,
   createAiAssistantMessage,
+  describeAiAssistantError,
+  describeUnavailableContext,
   sanitizeStoredMessages,
 } from './aiAssistant';
 
@@ -71,5 +73,48 @@ describe('sanitizeStoredMessages', () => {
     const result = sanitizeStoredMessages(many);
     expect(result).toHaveLength(AI_ASSISTANT_MAX_STORED_MESSAGES);
     expect(result[result.length - 1].content).toBe(`m${many.length - 1}`);
+  });
+});
+
+describe('describeUnavailableContext', () => {
+  it('names only the sources whose lookup failed', () => {
+    expect(describeUnavailableContext(null)).toBeNull();
+    expect(describeUnavailableContext({ profile: 'ok', diet: 'none', training: 'ok' })).toBeNull();
+    expect(describeUnavailableContext({ profile: 'ok', diet: 'error', training: 'none' })).toBe(
+      'tu dieta de hoy',
+    );
+    expect(describeUnavailableContext({ profile: 'error', diet: 'ok', training: 'error' })).toBe(
+      'tu perfil y tu entrenamiento',
+    );
+    expect(
+      describeUnavailableContext({ profile: 'error', diet: 'error', training: 'error' }),
+    ).toBe('tu perfil, tu dieta de hoy y tu entrenamiento');
+  });
+});
+
+describe('describeAiAssistantError', () => {
+  const apiError = (status?: number, code?: string, message = 'x') => ({ message, status, code });
+
+  it('explains the assistant limits by code', () => {
+    expect(describeAiAssistantError(apiError(429, 'AI_ASSISTANT_USER_LIMIT'))).toContain(
+      'límite diario de mensajes',
+    );
+    expect(describeAiAssistantError(apiError(503, 'AI_ASSISTANT_QUOTA_EXHAUSTED'))).toContain(
+      'límite de uso de hoy',
+    );
+    expect(describeAiAssistantError(apiError(503, 'AI_ASSISTANT_BUSY'))).toContain('saturado');
+  });
+
+  it('keeps connectivity messages and falls back by status', () => {
+    expect(describeAiAssistantError(apiError(undefined, 'OFFLINE', 'Sin conexión'))).toBe(
+      'Sin conexión',
+    );
+    expect(describeAiAssistantError(apiError(503, 'AI_ASSISTANT_UNAVAILABLE'))).toContain(
+      'no está disponible',
+    );
+    expect(describeAiAssistantError(apiError(403))).toContain('solo está disponible para clientes');
+    expect(describeAiAssistantError(undefined)).toBe(
+      'No pudimos obtener una respuesta. Inténtalo de nuevo.',
+    );
   });
 });

@@ -72,3 +72,77 @@
 - Probar end-to-end con una cuenta de prueba; revisar calidad de respuestas con un set
   de preguntas (generales, sobre su dieta, sobre su rutina, fuera de alcance, médicas).
 - Fase 2: streaming, uso/costo, feedback 👍/👎.
+
+## 2026-12-17 · Revisión de la fase 1 y cambio a GLM en Cloudflare
+
+### Revisión (Opus) del trabajo de la fase 1
+
+Hallazgos verificados en código:
+
+1. **La dieta nunca llegaba al prompt.** `getClientDailyMenu` devuelve un objeto (o `null`) y
+   `summarizeDailyMenus` exigía un arreglo; el test pasaba porque usaba un arreglo.
+2. **El perfil nunca llegaba.** `/api/patients/{id}/context` exige rol TRAINER, y
+   `/api/patients/me/context` estaba tapada por esa misma ruta (declarada antes, captura `me`):
+   el cliente recibía `403` en las dos.
+3. **Fallos silenciosos:** se registraban con `debug`.
+4. Falta el consentimiento explícito para IA de terceros (Apple 5.1.2(i)).
+5. Falta reportar respuestas de IA (Google Play).
+6. Riesgo de la guideline 1.4.1 (información de salud sin fuentes).
+7. En Android el teclado podía tapar el compositor (`behavior` indefinido con edge-to-edge).
+8. El aviso "No pude consultar tu dieta" salía también cuando el cliente no tenía menú.
+9. El Markdown del modelo (`**`) se veía crudo en las burbujas.
+10. No hay interruptor en la app; una OTA podría llegar antes que el backend.
+
+Menores: reintentos del SDK que sumaban más que el timeout de la app, recetas sin agrupar,
+README con `context.profile` y `Retry-After` que no existían.
+
+### Corregido
+
+- **Backend de nutrición** (`feat/ai-assistant-chat`, commit `2d18853`):
+  - 1: el resumen acepta un menú o una lista, usa la lista con `recipe_summary`
+    (`menu_items_menu_items_menu_meal_idTomenu_meals`) y agrupa ingredientes por receta
+    (solo filas con `recipe_id`; ignora las recetas *inferidas*).
+  - 2: el perfil se pide a `/api/patients/me/context` (`getOwnPatientContext`).
+  - 3 y 8: cada fuente devuelve `ok` / `none` / `error`, los fallos se registran con `warn`
+    y el prompt distingue "no tiene datos" de "no se pudo consultar".
+  - 9: regla de texto plano en el prompt y limpieza de Markdown y `<think>` en la respuesta.
+- **Backend de entrenamiento** (`fix/patient-context-me-route`, commit `9cc0253`): la ruta
+  `me` se declara antes que `{client_id}`; un test fija el orden.
+- **App** (`feat/ai-assistant-chat`):
+  - 7: `KeyboardAvoidingView` con `'height'` en Android, como el chat con el profesional.
+  - 8: `describeUnavailableContext` solo nombra las fuentes en `error`.
+  - Errores por `code` en `describeAiAssistantError` (límite del usuario, cuota diaria,
+    saturado), ahora en `src/utils/aiAssistant.ts` con pruebas.
+
+Quedan abiertos 4, 5, 6 y 10: ver *Pendientes para publicar* en [README.md](./README.md).
+
+### Cambio de proveedor: GLM-4.7-Flash en Workers AI vía AI Gateway
+
+- Investigación en la documentación de Cloudflare: el modelo sigue en el plan Free; cuota de
+  10,000 neuronas/día por cuenta (00:00 UTC); error `3036` (HTTP 429) al agotarla y `3040`
+  (429) por capacidad; el endpoint `/compat` del gateway está marcado como obsoleto para
+  chat de un modelo, así que se usa `/ai/v1/chat/completions` de Workers AI con
+  `cf-aig-gateway-id`.
+- `ai-assistant.provider.ts`: configuración desde variables de entorno (sin ellas, `503`),
+  cuerpo con razonamiento apagado, clasificación de errores y límite diario por usuario
+  (20 por defecto; los fallos del proveedor devuelven el mensaje al cupo).
+- Cálculo de capacidad y pasos de configuración en [README.md](./README.md#proveedor-glm-en-cloudflare).
+
+### Verificado
+
+- Nutrición: `eslint` limpio y `tsc` sin errores en `src/ai-assistant` y
+  `shared-patient-context.service.ts`. El resto del repo da errores de `tsc` porque el
+  cliente Prisma no está generado en esta copia (`generated/` no existe); no son de este cambio.
+  **No corrí tests, `prisma generate`, `db push`/`db pull` ni migraciones.** Las pruebas
+  nuevas (`ai-assistant.context.spec.ts`, `ai-assistant.provider.spec.ts`) están escritas y
+  revisadas a mano, sin ejecutar.
+- Entrenamiento: `py_compile` del router y del test. El test no se ejecutó: no hay entorno de
+  Python con las dependencias en esta máquina.
+- App: `tsc`, `eslint`, 138 pruebas de Vitest y chequeo de codificación en verde.
+- Nada probado todavía contra Cloudflare ni en simulador.
+
+### Siguiente
+
+- Configurar Cloudflare y las variables en Coolify; desplegar los dos backends; probar con una
+  cuenta de cliente y revisar los puntos de *Por validar con la primera llamada real*.
+- Resolver los pendientes para publicar (consentimiento, reportar, fuentes, interruptor).

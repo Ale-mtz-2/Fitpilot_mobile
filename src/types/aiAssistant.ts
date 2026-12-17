@@ -16,14 +16,15 @@ export type AiAssistantRequestMessage = {
   content: string;
 };
 
-export type AiAssistantContextAvailability = {
-  profile: boolean;
-  diet: boolean;
-  training: boolean;
-};
+export type AiAssistantContextSource = 'profile' | 'diet' | 'training';
+
+/** ok: used in the answer · none: the client has no such data · error: the lookup failed. */
+export type AiAssistantContextStatus = 'ok' | 'none' | 'error';
+
+export type AiAssistantContextStatuses = Record<AiAssistantContextSource, AiAssistantContextStatus>;
 
 export type AiAssistantReply = {
   reply: string;
   model: string;
-  context: AiAssistantContextAvailability;
+  context: AiAssistantContextStatuses;
 };
