@@ -11,4 +11,14 @@
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 
+# Módulo nativo propio de Health Connect (Expo Modules usa reflexión).
+-keep class expo.modules.fitpilothealth.** { *; }
+
+# Health Connect: los tipos de registro se resuelven por clase.
+-keep class androidx.health.connect.client.** { *; }
+
+# Conserva nombres de archivo y líneas en los stack traces desofuscados.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
 # Add any project specific keep options here:
