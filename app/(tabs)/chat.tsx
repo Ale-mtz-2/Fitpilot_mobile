@@ -46,6 +46,7 @@ import { AudioMessagePlayer } from '../../src/components/chat/AudioMessagePlayer
 import { ChatComposer } from '../../src/components/chat/ChatComposer';
 import { ListItemSkeleton, ProfileShortcutButton, TabScreenWrapper } from '../../src/components/common';
 import { AuroraBackdrop } from '../../src/components/aurora';
+import { AiAssistantChatRow } from '../../src/components/ai-assistant/AiAssistantChatRow';
 import { auroraFont, getAuroraTokens, useAurora } from '../../src/theme/aurora';
 import { mergeDistinctText } from '../../src/utils/careTeam';
 import {
@@ -743,6 +744,8 @@ export default function ChatScreen() {
   const [isConfirmingProposal, setIsConfirmingProposal] = useState(false);
   const [isStartingConversation, setIsStartingConversation] = useState(false);
   const [hasAutoSelectedConversation, setHasAutoSelectedConversation] = useState(false);
+  // Set while the assistant is open so that coming back shows the list, not the only conversation.
+  const isReturningFromAssistantRef = useRef(false);
 
   const currentUserId = Number(user?.id);
   const activeConversation = useMemo(
@@ -771,10 +774,18 @@ export default function ChatScreen() {
   ) ?? 'Profesional FitPilot';
 
   useEffect(() => {
-    if (isFocused) {
-      setHasAutoSelectedConversation(false);
+    if (!isFocused) return;
+    if (isReturningFromAssistantRef.current) {
+      isReturningFromAssistantRef.current = false;
+      return;
     }
+    setHasAutoSelectedConversation(false);
   }, [isFocused]);
+
+  const handleOpenAssistant = useCallback(() => {
+    isReturningFromAssistantRef.current = true;
+    setHasAutoSelectedConversation(true);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -1994,12 +2005,25 @@ export default function ChatScreen() {
           >
             <View style={styles.listHeader}>
               <View>
-                <Text style={styles.brand}>TU EQUIPO</Text>
                 <Text style={styles.title}>Chat</Text>
-                <Text style={styles.listSubtitle}>Conversa con tus profesionales.</Text>
+                <Text style={styles.listSubtitle}>Tu equipo y el asistente, en un solo lugar.</Text>
               </View>
               <ProfileShortcutButton />
             </View>
+
+            <View style={styles.listSection}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, styles.assistantSectionTitle]}>
+                Asistente
+              </Text>
+              <AiAssistantChatRow onOpen={handleOpenAssistant} />
+              <Text style={styles.assistantNote}>
+                Respuestas automáticas con IA. Tu equipo no ve esta conversación.
+              </Text>
+            </View>
+
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
+              Tu equipo
+            </Text>
 
             {isLoadingConversations ? (
               <View style={styles.conversationList}>
@@ -2077,13 +2101,13 @@ export default function ChatScreen() {
             !startableProfessionalOptions.length ? (
               <View style={styles.emptyState}>
                 <Ionicons
-                  name="chatbubbles-outline"
+                  name="people-outline"
                   size={34}
                   color={theme.colors.iconMuted}
                 />
-                <Text style={styles.emptyTitle}>Sin conversaciones</Text>
+                <Text style={styles.emptyTitle}>Sin conversaciones con tu equipo</Text>
                 <Text style={styles.emptyCopy}>
-                  Abre un chat con tu profesional asignado.
+                  Cuando tengas un profesional asignado, podrás escribirle aquí.
                 </Text>
               </View>
             ) : null}
@@ -2151,12 +2175,27 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       justifyContent: 'space-between',
       marginBottom: spacing.lg,
     },
-    brand: {
+    listSection: {
+      marginBottom: spacing.lg,
+    },
+    sectionTitle: {
+      marginBottom: spacing.sm,
       color: aurora.tones.blue.tone,
       fontSize: 13,
       ...auroraFont('extrabold'),
       letterSpacing: 1.8,
       textTransform: 'uppercase',
+    },
+    assistantSectionTitle: {
+      color: aurora.tones.violet.tone,
+    },
+    assistantNote: {
+      ...auroraFont('medium'),
+      marginTop: spacing.sm,
+      paddingHorizontal: 4,
+      color: aurora.faint,
+      fontSize: 12,
+      lineHeight: 17,
     },
     title: {
       marginTop: 2,
@@ -2291,7 +2330,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.sm,
-      marginTop: spacing.xl,
       borderWidth: 1,
       borderColor: aurora.border,
       borderRadius: borderRadius.lg,
