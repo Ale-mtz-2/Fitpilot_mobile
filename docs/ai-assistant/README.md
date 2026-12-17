@@ -139,7 +139,14 @@ Con el límite por usuario de 20 mensajes, unos 10–17 clientes muy activos ago
 Pasado el plan gratuito el costo sería ~$0.011 por 1,000 neuronas (~$0.0003 por mensaje típico)
 con Workers Paid.
 
-### Configuración (backend de nutrición, en Coolify)
+### Configuración (backend de nutrición, en `fitpilot-vm`)
+
+El backend ya no corre en Coolify. Se despliega en `fitpilot-vm` con el workflow
+`deploy-vm.yml` y el runner self-hosted, que llama a `~/fitpilot-stack/deploy.sh nutrition`.
+Ese script solo acepta commits que ya están en `main`, así que las ramas se despliegan al
+fusionarse. Las variables van en el entorno del servicio `nutrition` de `~/fitpilot-stack` en
+la VM, que no está en este repo. Si el servicio también corre en `fitpilot-vm2`, las variables
+van en las dos, y el límite por usuario (en memoria) se aplica por separado en cada instancia.
 
 | Variable | Obligatoria | Uso |
 | --- | --- | --- |
