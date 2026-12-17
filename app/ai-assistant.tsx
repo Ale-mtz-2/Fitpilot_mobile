@@ -37,6 +37,9 @@ function AiAssistantScreen() {
   const isHydrated = useAiAssistantStore((state) => state.isHydrated);
   const errorMessage = useAiAssistantStore((state) => state.errorMessage);
   const lastContext = useAiAssistantStore((state) => state.lastContext);
+  const streamingMessageId = useAiAssistantStore((state) => state.streamingMessageId);
+  const animatedMessageId = useAiAssistantStore((state) => state.animatedMessageId);
+  const finishAnimation = useAiAssistantStore((state) => state.finishAnimation);
   const hydrate = useAiAssistantStore((state) => state.hydrate);
   const send = useAiAssistantStore((state) => state.send);
   const retry = useAiAssistantStore((state) => state.retry);
@@ -106,7 +109,15 @@ function AiAssistantScreen() {
           ref={listRef}
           data={messages}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <AiAssistantBubble message={item} />}
+          extraData={`${animatedMessageId}|${streamingMessageId}`}
+          renderItem={({ item }) => (
+            <AiAssistantBubble
+              message={item}
+              animate={item.id === animatedMessageId}
+              streaming={item.id === streamingMessageId}
+              onAnimationEnd={finishAnimation}
+            />
+          )}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={scrollToEnd}
@@ -140,7 +151,7 @@ function AiAssistantScreen() {
           }
           ListFooterComponent={
             <View>
-              {isSending ? <AiAssistantTypingBubble /> : null}
+              {isSending && !streamingMessageId ? <AiAssistantTypingBubble /> : null}
               {errorMessage ? (
                 <View style={styles.errorBox} accessibilityLiveRegion="polite">
                   <Text style={styles.errorText}>{errorMessage}</Text>

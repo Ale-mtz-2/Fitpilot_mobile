@@ -1,37 +1,57 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import type { AiAssistantMessage } from '../../types/aiAssistant';
+import { useTypewriter } from './useTypewriter';
 
 type Props = {
   message: AiAssistantMessage;
+  /** Type the text out instead of showing it whole (the newest answer). */
+  animate?: boolean;
+  /** More text is still arriving for this message. */
+  streaming?: boolean;
+  /** The typed-out text is fully shown and no more is coming. */
+  onAnimationEnd?: (messageId: string) => void;
 };
 
-export const AiAssistantBubble: React.FC<Props> = React.memo(({ message }) => {
-  const styles = useThemedStyles(createStyles);
-  const isUser = message.role === 'user';
+export const AiAssistantBubble: React.FC<Props> = React.memo(
+  ({ message, animate = false, streaming = false, onAnimationEnd }) => {
+    const styles = useThemedStyles(createStyles);
+    const isUser = message.role === 'user';
+    const { visibleText, caughtUp, skip } = useTypewriter(message.content, animate);
+    const typing = animate && (!caughtUp || streaming);
 
-  return (
-    <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
-      <View
-        style={[
-          styles.bubble,
-          isUser ? styles.bubbleUser : styles.bubbleAssistant,
-          message.status === 'failed' ? styles.bubbleFailed : null,
-        ]}
-      >
-        <Text
-          selectable
-          style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
-          accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${message.content}`}
+    useEffect(() => {
+      if (animate && caughtUp && !streaming) {
+        onAnimationEnd?.(message.id);
+      }
+    }, [animate, caughtUp, streaming, message.id, onAnimationEnd]);
+
+    return (
+      <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
+        <View
+          style={[
+            styles.bubble,
+            isUser ? styles.bubbleUser : styles.bubbleAssistant,
+            message.status === 'failed' ? styles.bubbleFailed : null,
+          ]}
         >
-          {message.content}
-        </Text>
+          <Text
+            selectable
+            onPress={typing ? skip : undefined}
+            style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
+            accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${message.content}`}
+            accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
+          >
+            {visibleText}
+            {typing ? <Text style={styles.cursor}> ▍</Text> : null}
+          </Text>
+        </View>
       </View>
-    </View>
-  );
-});
+    );
+  },
+);
 AiAssistantBubble.displayName = 'AiAssistantBubble';
 
 export const AiAssistantTypingBubble: React.FC = () => {
@@ -76,5 +96,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     textUser: { color: aurora.onTone },
     textAssistant: { color: aurora.text },
     typing: { color: aurora.muted },
+    cursor: { color: aurora.muted },
   });
 };
