@@ -146,16 +146,27 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         'expo-audio',
         {
           microphonePermission:
-            'Allow $(PRODUCT_NAME) to record voice notes for chat.',
+            'Allow $(PRODUCT_NAME) to record voice notes for chat and the sound of your technique videos.',
         },
       ],
       [
         'expo-image-picker',
         {
           photosPermission:
-            'Allow $(PRODUCT_NAME) to access your photos to let you set your profile picture.',
+            'Allow $(PRODUCT_NAME) to access your photos to choose your profile picture, progress photos and technique videos.',
           cameraPermission:
-            'Allow $(PRODUCT_NAME) to access your camera to let you set your profile picture.',
+            'Allow $(PRODUCT_NAME) to use your camera for your profile picture, progress photos and technique videos.',
+          microphonePermission:
+            'Allow $(PRODUCT_NAME) to record voice notes for chat and the sound of your technique videos.',
+        },
+      ],
+      [
+        'expo-camera',
+        {
+          cameraPermission:
+            'Allow $(PRODUCT_NAME) to use your camera for your profile picture, progress photos and technique videos.',
+          microphonePermission:
+            'Allow $(PRODUCT_NAME) to record voice notes for chat and the sound of your technique videos.',
         },
       ],
       [
