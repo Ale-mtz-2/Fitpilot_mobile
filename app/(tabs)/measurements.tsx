@@ -35,6 +35,7 @@ import { MeasurementBodyPanel } from '../../src/components/measurements/Measurem
 import { MeasurementGlucosePanel } from '../../src/components/measurements/MeasurementGlucosePanel';
 import { MeasurementOverview } from '../../src/components/measurements/MeasurementOverview';
 import { ProgressMediaPanel } from '../../src/components/progress-media/ProgressMediaPanel';
+import { PROGRESS_MEDIA_ENABLED } from '../../src/utils/progressMediaFeature';
 import { auroraFont, auroraType, getAuroraTokens, useAurora } from '../../src/theme/aurora';
 import { ConnectedHealthFeedbackDetail } from '../../src/components/connected-health';
 import {
@@ -112,6 +113,10 @@ const MEASUREMENTS_TABS = [
   { key: 'photos', label: 'Fotos' },
 ] satisfies { key: MeasurementsTab; label: string }[];
 
+const VISIBLE_MEASUREMENTS_TABS = PROGRESS_MEDIA_ENABLED
+  ? MEASUREMENTS_TABS
+  : MEASUREMENTS_TABS.filter((tab) => tab.key !== 'photos');
+
 // Las unidades que de verdad ve el usuario. El nombre de la preferencia ("Mexico") no dice
 // nada en la cabecera.
 const UNIT_SYSTEM_LABELS: Record<MeasurementPreference, string> = {
@@ -125,7 +130,7 @@ const resolveTabParam = (value: string | undefined): MeasurementsTab | null => {
     value === 'body' ||
     value === 'glucose' ||
     value === 'health' ||
-    value === 'photos'
+    (value === 'photos' && PROGRESS_MEDIA_ENABLED)
   ) {
     return value;
   }
@@ -890,7 +895,7 @@ export default function MeasurementsScreen() {
               <Text style={styles.eyebrow}>MEDIDAS</Text>
               <Text style={styles.title}>Tu cuerpo</Text>
               <Text style={styles.subtitle}>
-                Composición, glucosa, salud y fotos
+                {PROGRESS_MEDIA_ENABLED ? 'Composición, glucosa, salud y fotos' : 'Composición, glucosa y salud'}
               </Text>
               <Text style={styles.preferenceText}>
                 {UNIT_SYSTEM_LABELS[measurementPreference]}
@@ -904,7 +909,7 @@ export default function MeasurementsScreen() {
               variant="tone"
               tone="violet"
               accessibilityLabel="Secciones de medidas"
-              options={MEASUREMENTS_TABS}
+              options={VISIBLE_MEASUREMENTS_TABS}
               value={activeTab}
               onChange={handleTabChange}
             />
@@ -936,7 +941,7 @@ export default function MeasurementsScreen() {
 
           {activeTab === 'health' ? <ConnectedHealthFeedbackDetail /> : null}
 
-          {activeTab === 'photos' ? <ProgressMediaPanel /> : null}
+          {activeTab === 'photos' && PROGRESS_MEDIA_ENABLED ? <ProgressMediaPanel /> : null}
 
           {activeTab === 'body' ? (
             <>

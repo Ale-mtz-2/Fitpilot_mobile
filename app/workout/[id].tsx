@@ -78,6 +78,7 @@ import {
 import { getDashboardContentWidth, getPrimaryScreenHorizontalPadding } from '../../src/utils/layout';
 import { getDayExerciseByProgress, getExecutionKind } from '../../src/utils/workoutSession';
 import { buildTechniqueRouteParams } from '../../src/utils/progressMedia';
+import { PROGRESS_MEDIA_ENABLED } from '../../src/utils/progressMediaFeature';
 
 type SessionItem = {
   exercise: DayExercise;
@@ -691,7 +692,7 @@ export default function WorkoutSessionScreen() {
           }
           onAddSegment={() => actions.addStrengthSegment(index)}
           onRemoveSegment={(segmentIndex) => actions.removeStrengthSegment(index, segmentIndex)}
-          onRecordTechnique={() =>
+          onRecordTechnique={!PROGRESS_MEDIA_ENABLED ? undefined : () =>
             router.push({
               pathname: '/progress/technique/new',
               params: buildTechniqueRouteParams({

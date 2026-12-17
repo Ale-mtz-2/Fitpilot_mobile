@@ -32,7 +32,8 @@ export const DrawingOverlay = ({ comments, box, videoAspect, colorForComment }: 
 
           if (shape.type === 'angle' && points.length >= 3) {
             const [a, vertex, b] = points;
-            const degrees = angleDegrees(shape.points[0], shape.points[1], shape.points[2]);
+            // Measured on the projected points, so a non-square video keeps its real angle.
+            const degrees = angleDegrees(a, vertex, b);
             const label = `${degrees}°`;
             const labelWidth = 12 + label.length * 8;
             return (
