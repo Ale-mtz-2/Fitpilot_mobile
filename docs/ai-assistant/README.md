@@ -144,8 +144,10 @@ con Workers Paid.
 El backend ya no corre en Coolify. Se despliega en `fitpilot-vm` con el workflow
 `deploy-vm.yml` y el runner self-hosted, que llama a `~/fitpilot-stack/deploy.sh nutrition`.
 Ese script solo acepta commits que ya están en `main`, así que las ramas se despliegan al
-fusionarse. Las variables van en el entorno del servicio `nutrition` de `~/fitpilot-stack` en
-la VM, que no está en este repo. Si el servicio también corre en `fitpilot-vm2`, las variables
+fusionarse. Las variables van en `/home/fitpilot/fitpilot-nutrition-backend/.env.production.local`
+(dueño `fitpilot`, permisos `600`; se edita con `sudo -u fitpilot`): es el `env_file` que añade
+`/home/fitpilot/fitpilot-stack/overrides/nutrition.yml`. `deploy.sh` recrea el contenedor con
+`docker compose up -d --build`, así que el siguiente despliegue toma las variables nuevas. Si el servicio también corre en `fitpilot-vm2`, las variables
 van en las dos, y el límite por usuario (en memoria) se aplica por separado en cada instancia.
 
 | Variable | Obligatoria | Uso |
