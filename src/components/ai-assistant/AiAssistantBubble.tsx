@@ -1,16 +1,25 @@
 import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useAppTheme, useThemedStyles } from '../../theme';
-import { auroraFont, getAuroraTokens } from '../../theme/aurora';
-import type { AiAssistantMessage } from '../../types/aiAssistant';
+import { useThemedStyles } from '../../theme';
+import { useAurora } from '../../theme/aurora';
+import type { AiAssistantFeedbackRating, AiAssistantMessage } from '../../types/aiAssistant';
 import {
   getAiAssistantCards,
   stripAiAssistantCardLines,
 } from '../../utils/aiAssistantParts';
 import { splitAiAssistantReferences } from '../../utils/aiAssistantReferences';
+import { formatChatTime } from '../../utils/chatKit';
+import {
+  ChatAvatar,
+  ChatFailedRetry,
+  ChatMessageMeta,
+  ChatReceivedRow,
+  ChatTypingDots,
+  createChatBubbleStyles,
+} from '../chat-kit';
+import { AiAssistantRatingButtons } from './AiAssistantAnswerActions';
 import { AiAssistantMessageParts } from './AiAssistantMessageParts';
 import { AiAssistantReferences } from './AiAssistantReferences';
-import { AiAssistantTypingDots } from './AiAssistantTypingDots';
 import { useTypewriter } from './useTypewriter';
 
 type Props = {
@@ -21,12 +30,30 @@ type Props = {
   streaming?: boolean;
   /** The typed-out text is fully shown and no more is coming. */
   onAnimationEnd?: (messageId: string) => void;
+  /** The copilot's avatar goes next to the last answer of each group. */
+  showAvatar?: boolean;
+  /** Under a failed question that can be sent again. */
+  onRetry?: () => void;
+  retryDisabled?: boolean;
+  /** Thumbs up or down, in the answer's footer. */
+  onRate?: (messageId: string, rating: AiAssistantFeedbackRating) => void;
 };
 
 export const AiAssistantBubble: React.FC<Props> = React.memo(
-  ({ message, animate = false, streaming = false, onAnimationEnd }) => {
-    const styles = useThemedStyles(createStyles);
+  ({
+    message,
+    animate = false,
+    streaming = false,
+    onAnimationEnd,
+    showAvatar = true,
+    onRetry,
+    retryDisabled,
+    onRate,
+  }) => {
+    const bubbleStyles = useThemedStyles(createChatBubbleStyles);
+    const aurora = useAurora();
     const isUser = message.role === 'user';
+    const failed = message.status === 'failed';
     // The answer's cards go above its text, and the "[Tarjeta: …]" lines the
     // backend keeps for the model's memory never reach the client's eyes.
     const cards = useMemo(
@@ -45,6 +72,7 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       [isUser, visibleText],
     );
     const shownText = references ? references.body : visibleText;
+    const time = formatChatTime(message.createdAt);
 
     useEffect(() => {
       if (animate && caughtUp && !streaming) {
@@ -52,90 +80,90 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       }
     }, [animate, caughtUp, streaming, message.id, onAnimationEnd]);
 
+    if (isUser) {
+      return (
+        <View style={styles.sentBlock}>
+          <View
+            style={[bubbleStyles.bubble, bubbleStyles.sent, failed ? bubbleStyles.failed : null]}
+          >
+            <Text
+              selectable
+              style={[bubbleStyles.text, failed ? bubbleStyles.textFailed : bubbleStyles.textSent]}
+              accessibilityLabel={`Tú: ${content}`}
+            >
+              {content}
+            </Text>
+            <ChatMessageMeta side="sent" failed={failed} text={time} />
+          </View>
+          {failed && onRetry ? (
+            <ChatFailedRetry onPress={onRetry} disabled={retryDisabled} />
+          ) : null}
+        </View>
+      );
+    }
+
+    const hasBubble = Boolean(content) || typing;
+    const avatar = showAvatar ? <ChatAvatar identity="copilot" size={26} /> : null;
+
     const bubble = (
-      <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
-        <View
-          style={[
-            styles.bubble,
-            isUser ? styles.bubbleUser : styles.bubbleAssistant,
-            message.status === 'failed' ? styles.bubbleFailed : null,
-          ]}
-        >
+      <ChatReceivedRow avatar={avatar}>
+        <View style={[bubbleStyles.bubble, bubbleStyles.received]}>
           {typing && !visibleText ? (
             // The answer has started but no words have arrived yet.
-            <AiAssistantTypingDots />
+            <ChatTypingDots identity="copilot" label="El asistente está escribiendo" />
           ) : (
             <>
               <Text
                 selectable
                 onPress={typing ? skip : undefined}
-                style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
-                accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
+                style={[bubbleStyles.text, bubbleStyles.textReceived]}
+                accessibilityLabel={`Asistente: ${content}`}
                 accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
               >
                 {shownText}
-                {typing && !references ? <Text style={styles.cursor}> ▍</Text> : null}
+                {typing && !references ? (
+                  <Text style={{ color: aurora.muted }}> ▍</Text>
+                ) : null}
               </Text>
-              {references ? <AiAssistantReferences references={references} typing={typing} /> : null}
+              {references ? (
+                <AiAssistantReferences references={references} typing={typing} />
+              ) : null}
+              {typing ? null : (
+                <ChatMessageMeta
+                  side="received"
+                  text={time ? `IA · ${time}` : 'IA'}
+                  trailing={
+                    message.generationId && onRate ? (
+                      <AiAssistantRatingButtons message={message} onRate={onRate} />
+                    ) : undefined
+                  }
+                />
+              )}
             </>
           )}
         </View>
-      </View>
+      </ChatReceivedRow>
     );
 
-    if (!cards.length) return bubble;
+    if (!cards.length) return <View style={styles.receivedBlock}>{bubble}</View>;
     return (
-      <View>
-        <AiAssistantMessageParts
-          cards={cards}
-          // While it streams the answer has no final id; cards cannot act yet.
-          messageId={streaming ? undefined : message.id}
-          actions={message.actions}
-        />
-        {content || typing ? bubble : null}
+      <View style={styles.receivedBlock}>
+        <ChatReceivedRow fill avatar={hasBubble ? null : avatar}>
+          <AiAssistantMessageParts
+            cards={cards}
+            // While it streams the answer has no final id; cards cannot act yet.
+            messageId={streaming ? undefined : message.id}
+            actions={message.actions}
+          />
+        </ChatReceivedRow>
+        {hasBubble ? bubble : null}
       </View>
     );
   },
 );
 AiAssistantBubble.displayName = 'AiAssistantBubble';
 
-export const AiAssistantTypingBubble: React.FC = () => {
-  const styles = useThemedStyles(createStyles);
-  return (
-    <View style={[styles.row, styles.rowAssistant]} accessibilityLiveRegion="polite">
-      <View style={[styles.bubble, styles.bubbleAssistant]}>
-        <AiAssistantTypingDots />
-      </View>
-    </View>
-  );
-};
-
-const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
-  const aurora = getAuroraTokens(theme.isDark);
-  return StyleSheet.create({
-    row: { flexDirection: 'row', marginBottom: 10 },
-    rowUser: { justifyContent: 'flex-end' },
-    rowAssistant: { justifyContent: 'flex-start' },
-    bubble: {
-      maxWidth: '86%',
-      borderRadius: 20,
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-    },
-    bubbleUser: {
-      backgroundColor: aurora.tones.blue.tone,
-      borderBottomRightRadius: 6,
-    },
-    bubbleAssistant: {
-      backgroundColor: aurora.surface,
-      borderWidth: 1,
-      borderColor: aurora.border,
-      borderBottomLeftRadius: 6,
-    },
-    bubbleFailed: { opacity: 0.6, borderWidth: 1, borderColor: aurora.tones.rose.tone },
-    text: { ...auroraFont('medium'), fontSize: 15, lineHeight: 22 },
-    textUser: { color: aurora.onTone },
-    textAssistant: { color: aurora.text },
-    cursor: { color: aurora.muted },
-  });
-};
+const styles = StyleSheet.create({
+  sentBlock: { alignItems: 'flex-end', marginBottom: 8 },
+  receivedBlock: { marginBottom: 8 },
+});

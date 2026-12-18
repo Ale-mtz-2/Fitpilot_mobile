@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { borderRadius, fontSize, spacing } from '../../constants/colors';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens, useAurora } from '../../theme/aurora';
@@ -34,7 +33,8 @@ type ChatComposerProps = {
   recordingDuration: number;
   recordingLevel: number;
   bottomPadding: number;
-  showSuggestions?: boolean;
+  /** "Escribe a Ana": who the message goes to. */
+  placeholder?: string;
   onChangeDraft: (value: string) => void;
   onPickImage: () => void;
   onPickDocument: () => void;
@@ -68,7 +68,7 @@ export function ChatComposer({
   recordingDuration,
   recordingLevel,
   bottomPadding,
-  showSuggestions = true,
+  placeholder = 'Mensaje',
   onChangeDraft,
   onPickImage,
   onPickDocument,
@@ -101,42 +101,6 @@ export function ChatComposer({
 
   return (
     <>
-      {showSuggestions && !disabled && !isRecording && !draft.trim() && !pendingFiles.length ? (
-        <ScrollView
-          horizontal
-          style={styles.suggestionsScroll}
-          contentContainerStyle={styles.suggestions}
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          accessibilityLabel="Sugerencias de mensaje"
-        >
-          {[
-            { label: '¿Puedo cambiar un ejercicio?', draft: '¿Puedo cambiar un ejercicio?' },
-            { label: 'Enviar foto de progreso', draft: null },
-            { label: 'Dudas del menú', draft: 'Tengo una duda sobre mi menú.' },
-          ].map((suggestion) => (
-            <Pressable
-              key={suggestion.label}
-              accessibilityRole="button"
-              accessibilityLabel={suggestion.label}
-              accessibilityHint={suggestion.draft
-                ? 'Prepara un borrador para que lo revises antes de enviarlo'
-                : 'Abre el selector de imágenes'}
-              onPress={() => {
-                if (suggestion.draft) {
-                  onChangeDraft(suggestion.draft);
-                  inputRef.current?.focus();
-                } else {
-                  onPickImage();
-                }
-              }}
-              style={({ pressed }) => [styles.suggestion, pressed && styles.buttonPressed]}
-            >
-              <Text style={styles.suggestionText}>{suggestion.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : null}
       {pendingFiles.length ? (
         <ScrollView
           horizontal
@@ -272,11 +236,11 @@ export function ChatComposer({
           <View style={styles.inputShell}>
             <TextInput
               ref={inputRef}
-              accessibilityLabel="Mensaje"
+              accessibilityLabel={placeholder}
               value={draft}
               editable={!disabled}
               onChangeText={onChangeDraft}
-              placeholder="Mensaje"
+              placeholder={placeholder}
               placeholderTextColor={aurora.faint}
               style={styles.input}
               multiline
@@ -293,25 +257,14 @@ export function ChatComposer({
               onPress={onSend}
               style={({ pressed }) => [
                 styles.sendButton,
-                canSend ? styles.sendButtonEnabled : null,
+                !canSend ? styles.sendButtonDisabled : null,
                 pressed ? styles.buttonPressed : null,
               ]}
             >
-              <LinearGradient
-                pointerEvents="none"
-                colors={aurora.tones.blue.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[StyleSheet.absoluteFill, styles.actionGradient]}
-              />
               {isSending ? (
                 <ActivityIndicator size="small" color={aurora.onTone} />
               ) : (
-                <Ionicons
-                  name="send"
-                  size={19}
-                  color={aurora.onTone}
-                />
+                <Ionicons name="arrow-up" size={20} color={aurora.onTone} />
               )}
             </Pressable>
           ) : (
@@ -327,13 +280,6 @@ export function ChatComposer({
                 disabled ? styles.buttonDisabled : null,
               ]}
             >
-              <LinearGradient
-                pointerEvents="none"
-                colors={aurora.tones.blue.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[StyleSheet.absoluteFill, styles.actionGradient]}
-              />
               <Ionicons
                 name="mic-outline"
                 size={22}
@@ -429,19 +375,6 @@ export function ChatComposer({
 const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
   const aurora = getAuroraTokens(theme.isDark);
   return StyleSheet.create({
-    suggestionsScroll: { flexGrow: 0, flexShrink: 0 },
-    suggestions: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 10, gap: 8 },
-    suggestion: {
-      minHeight: 44,
-      paddingHorizontal: 13,
-      justifyContent: 'center',
-      borderRadius: 24,
-      backgroundColor: aurora.glass,
-      borderWidth: 1,
-      borderColor: aurora.tones.blue.line,
-    },
-    suggestionText: { ...auroraFont('bold'), fontSize: 12, color: aurora.tones.blue.ink },
-    actionGradient: { borderRadius: 999 },
     pendingFilesScroller: {
       minHeight: 58,
       maxHeight: 68,
@@ -502,15 +435,16 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       justifyContent: 'center',
       borderRadius: borderRadius.full,
     },
+    // The same glass bar as the copilot's composer (useChatComposerBarStyle).
     composer: {
       flexDirection: 'row',
       alignItems: 'flex-end',
-      gap: spacing.sm,
+      gap: 8,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: aurora.border,
       backgroundColor: aurora.glass,
-      paddingHorizontal: spacing.md,
-      paddingTop: spacing.sm,
+      paddingHorizontal: 12,
+      paddingTop: 10,
     },
     recordingComposer: {
       minHeight: 64,
@@ -530,7 +464,7 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1,
-      borderColor: aurora.border,
+      borderColor: aurora.borderStrong,
       borderRadius: borderRadius.full,
       backgroundColor: aurora.surface,
     },
@@ -561,20 +495,18 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       padding: 0,
       textAlignVertical: 'center',
     },
+    // Flat Aurora blue, like the copilot's send button and your bubbles.
     sendButton: {
       width: 44,
       height: 44,
       flexShrink: 0,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: aurora.border,
       borderRadius: borderRadius.full,
-      backgroundColor: aurora.surface,
+      backgroundColor: aurora.tones.blue.tone,
     },
-    sendButtonEnabled: {
-      borderColor: aurora.tones.blue.ink,
-      backgroundColor: aurora.tones.blue.ink,
+    sendButtonDisabled: {
+      opacity: 0.4,
     },
     recordingStatus: {
       minWidth: 0,

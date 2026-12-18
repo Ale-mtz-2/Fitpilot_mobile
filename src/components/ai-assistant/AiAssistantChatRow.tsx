@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { IconBadge } from '../aurora';
+import { ChatAiBadge, ChatAvatar } from '../chat-kit';
 import { borderRadius, fontSize } from '../../constants/colors';
 import { useAiAssistantStore } from '../../store/aiAssistantStore';
 import { useAuthStore } from '../../store/authStore';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import { AI_ASSISTANT_EMPTY_PREVIEW, describeAiAssistantPreview } from '../../utils/aiAssistant';
+import { formatChatTime } from '../../utils/chatKit';
 
 /** Same name as the header of the assistant's screen. */
 const ASSISTANT_NAME = 'Asistente FitPilot';
@@ -24,8 +24,6 @@ type Props = {
  */
 export const AiAssistantChatRow = ({ onOpen }: Props) => {
   const styles = useThemedStyles(createStyles);
-  const { theme } = useAppTheme();
-  const aurora = getAuroraTokens(theme.isDark);
   const userId = useAuthStore((state) => state.user?.id);
   const hydrate = useAiAssistantStore((state) => state.hydrate);
   // Only this account's history once it is loaded, never what the previous account left.
@@ -58,6 +56,10 @@ export const AiAssistantChatRow = ({ onOpen }: Props) => {
     mode === 'server'
       ? (latest?.preview ?? AI_ASSISTANT_EMPTY_PREVIEW)
       : describeAiAssistantPreview(messages);
+  // Same shape as a care team row: the time of the latest message on the right.
+  const time = formatChatTime(
+    mode === 'server' ? latest?.lastMessageAt : messages?.[messages.length - 1]?.createdAt,
+  );
 
   return (
     <Pressable
@@ -72,16 +74,21 @@ export const AiAssistantChatRow = ({ onOpen }: Props) => {
       }
       style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
     >
-      <IconBadge icon="sparkles-outline" tone="violet" variant="solid" size={46} />
+      <ChatAvatar identity="copilot" size={46} />
       <View style={styles.content}>
-        <Text style={styles.name} numberOfLines={1}>
-          {ASSISTANT_NAME}
-        </Text>
+        <View style={styles.top}>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>
+              {ASSISTANT_NAME}
+            </Text>
+            <ChatAiBadge />
+          </View>
+          {time ? <Text style={styles.time}>{time}</Text> : null}
+        </View>
         <Text style={styles.preview} numberOfLines={1}>
           {preview}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={aurora.faint} />
     </Pressable>
   );
 };
@@ -104,7 +111,11 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     },
     rowPressed: { opacity: 0.76 },
     content: { flex: 1, minWidth: 0 },
+    top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
+    time: { ...auroraFont('semibold'), fontSize: 12, color: aurora.faint },
     name: {
+      flexShrink: 1,
       color: aurora.text,
       fontSize: fontSize.base,
       ...auroraFont('extrabold'),

@@ -29,7 +29,6 @@ import { useLocalSearchParams } from 'expo-router';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import {
   RecordingPresets,
@@ -47,6 +46,22 @@ import { ChatComposer } from '../../src/components/chat/ChatComposer';
 import { ListItemSkeleton, ProfileShortcutButton, TabScreenWrapper } from '../../src/components/common';
 import { AuroraBackdrop } from '../../src/components/aurora';
 import { AiAssistantChatRow } from '../../src/components/ai-assistant/AiAssistantChatRow';
+import {
+  ChatAvatar,
+  ChatCardFrame,
+  ChatDateChip,
+  ChatEmptyState,
+  ChatFailedRetry,
+  ChatHeader,
+  ChatHeaderButton,
+  ChatMessageMeta,
+  ChatReceivedRow,
+  ChatSuggestionChip,
+  ChatTypingBubble,
+  createChatBubbleStyles,
+  useChatComposerBottomPadding,
+  type ChatAvatarSize,
+} from '../../src/components/chat-kit';
 import { auroraFont, getAuroraTokens, useAurora } from '../../src/theme/aurora';
 import { mergeDistinctText } from '../../src/utils/careTeam';
 import {
@@ -81,12 +96,30 @@ import type {
   ChatMessageReply,
 } from '../../src/types/chat';
 import { hapticError, hapticImpactLight, hapticSuccess } from '../../src/utils/haptics';
+import {
+  endsReceivedGroup,
+  formatChatDateLabel,
+  formatChatTime,
+  getChatInitials,
+  startsChatDay,
+} from '../../src/utils/chatKit';
 
 const MAX_FILES_PER_MESSAGE = 4;
 const MAX_AUDIO_SECONDS = 300;
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
-const CHAT_COMPOSER_PADDING = 12;
-const ANDROID_NAV_BAR_FALLBACK_INSET = 16;
+/** Shown in an empty chat with a professional, in blue. */
+const EMPTY_CHAT_SUGGESTIONS = [
+  { label: '¿Puedo cambiar un ejercicio?', draft: '¿Puedo cambiar un ejercicio?' },
+  { label: 'Enviar foto de progreso', draft: null },
+  { label: 'Dudas del menú', draft: 'Tengo una duda sobre mi menú.' },
+] as const;
+
+/** How long a "writing" notice lasts without another one before the dots go away. */
+const TYPING_VISIBLE_MS = 6000;
+/** At most one "I'm writing" notice to the server every this many ms. */
+const TYPING_EMIT_INTERVAL_MS = 3000;
+/** Without a keystroke for this long, the client tells the server it stopped. */
+const TYPING_IDLE_MS = 5000;
 const NEW_MESSAGE_BOTTOM_THRESHOLD = 96;
 const MESSAGE_HIGHLIGHT_DURATION_MS = 1400;
 
@@ -216,53 +249,6 @@ const guessMimeType = (uri: string, fallback = 'application/octet-stream') => {
   return fallback;
 };
 
-const formatMessageTime = (value: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return date.toLocaleTimeString('es-MX', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
-
-const getLocalDateKey = (value: string | Date) => {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-};
-
-const formatMessageDateLabel = (value: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const dateKey = getLocalDateKey(date);
-
-  if (dateKey === getLocalDateKey(today)) {
-    return 'Hoy';
-  }
-
-  if (dateKey === getLocalDateKey(yesterday)) {
-    return 'Ayer';
-  }
-
-  return date.toLocaleDateString('es-MX', {
-    day: 'numeric',
-    month: 'long',
-    year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
-  });
-};
-
 const formatScheduleLabel = (value?: string | null, duration?: number | null) => {
   if (!value) {
     return null;
@@ -282,6 +268,23 @@ const formatScheduleLabel = (value?: string | null, duration?: number | null) =>
   });
 
   return `${label}${duration ? ` · ${duration} min` : ''}`;
+};
+
+/** The proposal card: its date on the right, and the time and length as detail. */
+const describeScheduleProposal = (value?: string | null, duration?: number | null) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const dateLabel = date.toLocaleDateString('es-MX', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const time = formatChatTime(value);
+  return {
+    dateLabel,
+    detail: duration ? `${time} · ${duration} min` : time,
+  };
 };
 
 const sortConversations = (items: ChatConversation[]) =>
@@ -449,6 +452,7 @@ const getReplyPreview = (
 const MessageBubble = React.memo(function MessageBubble({
   message,
   isMine,
+  avatar,
   senderLabel,
   onReply,
   onDelete,
@@ -462,6 +466,8 @@ const MessageBubble = React.memo(function MessageBubble({
 }: {
   message: LocalChatMessage;
   isMine: boolean;
+  /** Received messages: the avatar next to the last bubble of a group, else null. */
+  avatar: React.ReactNode;
   senderLabel: (senderId: number | null) => string;
   onReply: (message: ChatMessage) => void;
   onDelete: (message: ChatMessage) => void;
@@ -475,7 +481,9 @@ const MessageBubble = React.memo(function MessageBubble({
 }) {
   const { width } = useWindowDimensions();
   const { theme } = useAppTheme();
+  const aurora = useAurora();
   const styles = useThemedStyles(createStyles);
+  const bubble = useThemedStyles(createChatBubbleStyles);
   const isPendingSend = message.localStatus === 'sending';
   const isFailedSend = message.localStatus === 'failed';
   const hasAudioAttachment = message.attachments.some(
@@ -505,188 +513,146 @@ const MessageBubble = React.memo(function MessageBubble({
       { text: 'Cancelar', style: 'cancel' },
     ]);
   };
+  // A failed bubble is pale rose, so what is inside goes back to the normal ink.
+  const onBlue = isMine && !isFailedSend;
+  const receiptColor = message.delivery_status === 'READ'
+    ? (theme.isDark ? '#075985' : '#a5f3fc')
+    : aurora.onTone;
 
-  return (
+  const content = (
     <TouchableOpacity
       activeOpacity={0.88}
       onLongPress={message.localStatus ? undefined : showActions}
       onPress={isFailedSend ? () => onRetry(message) : undefined}
-      style={[styles.messageRow, isMine ? styles.messageRowMine : null]}
+      style={[
+        bubble.bubble,
+        isMine ? bubble.sent : bubble.received,
+        hasAudioAttachment ? { width: audioBubbleWidth } : null,
+        isPendingSend ? bubble.sending : null,
+        isFailedSend ? bubble.failed : null,
+        isHighlighted ? styles.messageBubbleHighlighted : null,
+      ]}
     >
-      <View
-        style={[
-          styles.messageBubble,
-          hasAudioAttachment ? { width: audioBubbleWidth } : null,
-          isMine ? styles.messageBubbleMine : null,
-          isPendingSend ? styles.messageBubbleSending : null,
-          isFailedSend ? styles.messageBubbleFailed : null,
-          isHighlighted ? styles.messageBubbleHighlighted : null,
-        ]}
-      >
-        {isMine ? (
-          <LinearGradient
-            pointerEvents="none"
-            colors={getAuroraTokens(theme.isDark).tones.blue.gradient}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[StyleSheet.absoluteFill, styles.messageGradient]}
-          />
-        ) : null}
-        {message.reply_to ? (
-          <TouchableOpacity
-            activeOpacity={0.78}
-            style={[
-              styles.replyBlock,
-              isMine ? styles.replyBlockMine : null,
-            ]}
-            onPress={() => onReferencePress(message.reply_to?.id ?? 0)}
-          >
-            <Text
-              style={[
-                styles.replyAuthor,
-                isMine ? styles.replyAuthorMine : null,
-              ]}
-              numberOfLines={1}
-            >
-              {senderLabel(message.reply_to.sender_id)}
-            </Text>
-            <Text
-              style={[
-                styles.replyText,
-                isMine ? styles.replyTextMine : null,
-              ]}
-              numberOfLines={1}
-            >
-              {getReplyPreview(message.reply_to)}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {message.is_deleted ? (
-          <Text style={[styles.messageDeleted, isMine ? styles.messageBodyMine : null]}>
-            Mensaje eliminado
-          </Text>
-        ) : message.body ? (
+      {message.reply_to ? (
+        <TouchableOpacity
+          activeOpacity={0.78}
+          style={[
+            styles.replyBlock,
+            onBlue ? styles.replyBlockMine : null,
+          ]}
+          onPress={() => onReferencePress(message.reply_to?.id ?? 0)}
+        >
           <Text
             style={[
-              styles.messageBody,
-              isMine ? styles.messageBodyMine : null,
-              isFailedSend ? styles.messageBodyFailed : null,
+              styles.replyAuthor,
+              onBlue ? styles.replyAuthorMine : null,
             ]}
+            numberOfLines={1}
           >
-            {message.body}
+            {senderLabel(message.reply_to.sender_id)}
           </Text>
-        ) : null}
-        {!message.is_deleted && message.attachments.length ? (
-          <View style={styles.attachmentList}>
-            {message.attachments.map((attachment) => (
-              <AttachmentPreview
-                key={attachment.id}
-                attachment={attachment}
-                isMine={isMine}
-                activeAudioAttachmentId={activeAudioAttachmentId}
-                onAudioActiveChange={onAudioActiveChange}
-                onPreview={onPreviewAttachment}
-                onDownload={onDownloadAttachment}
-              />
-            ))}
+          <Text
+            style={[
+              styles.replyText,
+              onBlue ? styles.replyTextMine : null,
+            ]}
+            numberOfLines={1}
+          >
+            {getReplyPreview(message.reply_to)}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {message.is_deleted ? (
+        <Text style={[styles.messageDeleted, onBlue ? bubble.textSent : null]}>
+          Mensaje eliminado
+        </Text>
+      ) : message.body ? (
+        <Text
+          style={[
+            bubble.text,
+            isFailedSend ? bubble.textFailed : isMine ? bubble.textSent : bubble.textReceived,
+          ]}
+        >
+          {message.body}
+        </Text>
+      ) : null}
+      {!message.is_deleted && message.attachments.length ? (
+        <View style={styles.attachmentList}>
+          {message.attachments.map((attachment) => (
+            <AttachmentPreview
+              key={attachment.id}
+              attachment={attachment}
+              isMine={onBlue}
+              activeAudioAttachmentId={activeAudioAttachmentId}
+              onAudioActiveChange={onAudioActiveChange}
+              onPreview={onPreviewAttachment}
+              onDownload={onDownloadAttachment}
+            />
+          ))}
+        </View>
+      ) : null}
+      <ChatMessageMeta
+        side={isMine ? 'sent' : 'received'}
+        failed={isFailedSend}
+        text={isPendingSend ? 'Enviando' : formatChatTime(message.created_at)}
+      >
+        {isMine && !isFailedSend ? (
+          <View
+            accessibilityLabel={
+              isPendingSend ? 'Enviando' : getDeliveryReceiptLabel(message.delivery_status)
+            }
+            accessibilityRole="image"
+            accessible
+            style={styles.messageReceipt}
+          >
+            <Ionicons
+              name={
+                isPendingSend
+                  ? 'time-outline'
+                  : message.delivery_status === 'SENT'
+                    ? 'checkmark'
+                    : 'checkmark-done'
+              }
+              size={isPendingSend ? 13 : 15}
+              color={isPendingSend ? aurora.onTone : receiptColor}
+            />
           </View>
         ) : null}
-        <View style={[styles.messageMeta, isMine ? styles.messageMetaMine : null]}>
-          <Text
-            style={[
-              styles.messageTime,
-              isMine ? styles.messageTimeMine : null,
-              isFailedSend ? styles.messageTimeFailed : null,
-            ]}
-          >
-            {formatMessageTime(message.created_at)}
-          </Text>
-          {isMine ? (
-            <View
-              accessibilityLabel={
-                isFailedSend
-                  ? 'No se envió'
-                  : isPendingSend
-                    ? 'Enviando'
-                    : getDeliveryReceiptLabel(message.delivery_status)
-              }
-              accessibilityRole="image"
-              accessible
-              style={styles.messageReceipt}
-            >
-              <Ionicons
-                name={
-                  isFailedSend
-                    ? 'alert-circle'
-                    : isPendingSend
-                      ? 'time-outline'
-                      : message.delivery_status === 'SENT'
-                        ? 'checkmark'
-                        : 'checkmark-done'
-                }
-                size={15}
-                color={
-                  isFailedSend
-                    ? getAuroraTokens(theme.isDark).onTone
-                    : message.delivery_status === 'READ'
-                      ? (theme.isDark ? '#075985' : '#a5f3fc')
-                      : getAuroraTokens(theme.isDark).onTone
-                }
-              />
-            </View>
-          ) : null}
-        </View>
-        {isFailedSend ? (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => onRetry(message)}
-            style={styles.messageRetryButton}
-            accessibilityRole="button"
-            accessibilityLabel="Reintentar envío"
-          >
-            <Ionicons name="refresh" size={13} color={theme.colors.error} />
-            <Text style={styles.messageRetryText}>No se envió · Reintentar</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      </ChatMessageMeta>
     </TouchableOpacity>
+  );
+
+  if (!isMine) {
+    return <ChatReceivedRow avatar={avatar}>{content}</ChatReceivedRow>;
+  }
+
+  return (
+    <View style={styles.sentBlock}>
+      {content}
+      {isFailedSend ? <ChatFailedRetry onPress={() => onRetry(message)} /> : null}
+    </View>
   );
 });
 
 const ConversationAvatar = ({
   conversation,
-  variant = 'list',
+  size,
 }: {
   conversation: ChatConversation;
-  variant?: 'list' | 'thread';
-}) => {
-  const aurora = useAurora();
-  const styles = useThemedStyles(createStyles);
-  const displayName = buildDisplayName(conversation.participant);
-  const imageUri = conversation.participant.profile_picture;
-  const initials = [conversation.participant.name, conversation.participant.lastname]
-    .map((part) => part?.trim().charAt(0) ?? '')
-    .join('')
-    .slice(0, 2) || displayName.charAt(0);
-
-  return (
-    <LinearGradient
-      colors={aurora.tones.blue.gradient}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.avatar, variant === 'thread' ? styles.threadAvatar : null]}
-    >
-      {imageUri ? (
-        <Image source={{ uri: imageUri }} style={styles.avatarImage} />
-      ) : (
-        <Text style={[styles.avatarText, variant === 'thread' ? styles.threadAvatarText : null]}>
-          {initials}
-        </Text>
-      )}
-    </LinearGradient>
-  );
-};
+  size: ChatAvatarSize;
+}) => (
+  <ChatAvatar
+    identity="professional"
+    size={size}
+    imageUri={conversation.participant.profile_picture}
+    initials={getChatInitials(
+      conversation.participant.name,
+      conversation.participant.lastname,
+      buildDisplayName(conversation.participant),
+    )}
+  />
+);
 
 export default function ChatScreen() {
   const insets = useSafeAreaInsets();
@@ -726,7 +692,11 @@ export default function ChatScreen() {
   );
   const [messages, setMessages] = useState<LocalChatMessage[]>([]);
   const [draft, setDraft] = useState('');
-  const [isKeyboardVisible, setIsKeyboardVisible] = useState(() => Keyboard.isVisible());
+  // Whether the professional is writing right now, as the chat server says.
+  const [isProfessionalTyping, setIsProfessionalTyping] = useState(false);
+  const typingHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingSentAtRef = useRef(0);
+  const typingIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyToMessage, setReplyToMessage] = useState<ChatMessage | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
   const [previewAttachment, setPreviewAttachment] = useState<ChatAttachment | null>(null);
@@ -756,6 +726,12 @@ export default function ChatScreen() {
   );
   const pendingProposalLabel = activeConversation
     ? formatScheduleLabel(
+        activeConversation.contact_request_proposed_start_at,
+        activeConversation.contact_request_proposed_duration_minutes,
+      )
+    : null;
+  const scheduleProposal = activeConversation
+    ? describeScheduleProposal(
         activeConversation.contact_request_proposed_start_at,
         activeConversation.contact_request_proposed_duration_minutes,
       )
@@ -805,15 +781,6 @@ export default function ChatScreen() {
     Keyboard.dismiss();
     setActiveConversationId(null);
     setHasAutoSelectedConversation(true);
-  }, []);
-
-  useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setIsKeyboardVisible(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
   }, []);
 
   useFocusEffect(
@@ -1511,6 +1478,9 @@ export default function ChatScreen() {
 
       socket.on('message:new', (message: ChatMessage) => {
         if (message.conversation_id === activeConversationId) {
+          if (message.sender_id !== currentUserId) {
+            setIsProfessionalTyping(false);
+          }
           // Puede ser el eco de un envío optimista propio (llega incluso antes
           // que la respuesta HTTP): reemplaza al pendiente con el mismo
           // client_message_id en lugar de duplicarlo.
@@ -1538,6 +1508,28 @@ export default function ChatScreen() {
         }
         void loadConversations();
       });
+
+      // Servers without this event never send it; the dots simply never show.
+      socket.on(
+        'conversation:typing',
+        (event: { conversation_id: number; user_id: number; is_typing: boolean }) => {
+          if (event.conversation_id !== activeConversationId || event.user_id === currentUserId) {
+            return;
+          }
+          if (typingHideTimerRef.current) {
+            clearTimeout(typingHideTimerRef.current);
+            typingHideTimerRef.current = null;
+          }
+          setIsProfessionalTyping(Boolean(event.is_typing));
+          if (event.is_typing) {
+            // A lost "stopped" notice never leaves the dots on for good.
+            typingHideTimerRef.current = setTimeout(
+              () => setIsProfessionalTyping(false),
+              TYPING_VISIBLE_MS,
+            );
+          }
+        },
+      );
 
       socket.on('conversation:updated', (conversation: ChatConversation) => {
         upsertConversation(conversation);
@@ -1586,6 +1578,12 @@ export default function ChatScreen() {
 
     return () => {
       isMounted = false;
+      setIsProfessionalTyping(false);
+      typingSentAtRef.current = 0;
+      if (typingHideTimerRef.current) {
+        clearTimeout(typingHideTimerRef.current);
+        typingHideTimerRef.current = null;
+      }
       if (socket && activeConversationId) {
         socket.emit('conversation:leave', { conversation_id: activeConversationId });
       }
@@ -1593,6 +1591,54 @@ export default function ChatScreen() {
       socketRef.current = null;
     };
   }, [activeConversationId, currentUserId, loadConversations, upsertConversation]);
+
+  // The dots appear under the last message; follow them if the client is at the bottom.
+  useEffect(() => {
+    if (isProfessionalTyping && isNearBottomRef.current) {
+      requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    }
+  }, [isProfessionalTyping]);
+
+  // Tells the professional's side that the client is writing: at most one
+  // notice every few seconds while the draft grows, and "stopped" once it is
+  // empty, sent or idle. A server that does not relay it ignores it.
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket || !activeConversationId) {
+      return;
+    }
+    const sendTyping = (isTyping: boolean) =>
+      socket.emit('conversation:typing', {
+        conversation_id: activeConversationId,
+        is_typing: isTyping,
+      });
+    if (typingIdleTimerRef.current) {
+      clearTimeout(typingIdleTimerRef.current);
+      typingIdleTimerRef.current = null;
+    }
+    if (!draft.trim()) {
+      if (typingSentAtRef.current) {
+        typingSentAtRef.current = 0;
+        sendTyping(false);
+      }
+      return;
+    }
+    const now = Date.now();
+    if (now - typingSentAtRef.current >= TYPING_EMIT_INTERVAL_MS) {
+      typingSentAtRef.current = now;
+      sendTyping(true);
+    }
+    typingIdleTimerRef.current = setTimeout(() => {
+      typingSentAtRef.current = 0;
+      sendTyping(false);
+    }, TYPING_IDLE_MS);
+    return () => {
+      if (typingIdleTimerRef.current) {
+        clearTimeout(typingIdleTimerRef.current);
+        typingIdleTimerRef.current = null;
+      }
+    };
+  }, [activeConversationId, draft]);
 
   useEffect(() => {
     const previousCount = previousMessageCountRef.current;
@@ -1660,12 +1706,7 @@ export default function ChatScreen() {
       : recorderState.isRecording
         ? 0.22
         : 0;
-  const composerBottomPadding =
-    CHAT_COMPOSER_PADDING +
-    (isKeyboardVisible ? 0 : Math.max(
-      insets.bottom,
-      Platform.OS === 'android' ? ANDROID_NAV_BAR_FALLBACK_INSET : 0,
-    ));
+  const composerBottomPadding = useChatComposerBottomPadding();
 
   const previewModal = (
     <Modal
@@ -1738,36 +1779,17 @@ export default function ChatScreen() {
               style={styles.threadShell}
               behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             >
-              <View style={styles.threadHeader}>
-                <TouchableOpacity
-                  activeOpacity={0.75}
-                  accessibilityRole="button"
-                  accessibilityLabel="Volver a conversaciones"
-                  onPress={closeThread}
-                  style={styles.threadIconButton}
-                >
-                  <Ionicons
-                    name="chevron-back"
-                    size={22}
-                    color={theme.colors.icon}
-                  />
-                </TouchableOpacity>
-                <ConversationAvatar conversation={activeConversation} variant="thread" />
-                <View style={styles.threadTitleBlock}>
-                  <Text numberOfLines={1} style={styles.threadTitle}>
-                    {buildDisplayName(activeConversation.participant)}
-                  </Text>
-                  <Text numberOfLines={1} style={styles.threadSubtitle}>
-                    {professionalRole}
-                  </Text>
-                </View>
-                {isRefreshing ? (
-                  <ActivityIndicator size="small" color={aurora.tones.blue.tone} />
-                ) : (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="Opciones de conversación"
-                    style={styles.threadIconButton}
+              <ChatHeader
+                onBack={closeThread}
+                backLabel="Volver a conversaciones"
+                avatar={<ConversationAvatar conversation={activeConversation} size={40} />}
+                title={buildDisplayName(activeConversation.participant)}
+                subtitle={professionalRole}
+                right={
+                  <ChatHeaderButton
+                    icon="ellipsis-horizontal"
+                    label="Opciones de conversación"
+                    busy={isRefreshing}
                     onPress={() => Alert.alert(
                       'Conversación',
                       buildDisplayName(activeConversation.participant),
@@ -1778,11 +1800,9 @@ export default function ChatScreen() {
                       ],
                       { cancelable: true },
                     )}
-                  >
-                    <Ionicons name="ellipsis-horizontal" size={22} color={aurora.text} />
-                  </TouchableOpacity>
-                )}
-              </View>
+                  />
+                }
+              />
 
               <ScrollView
                 ref={scrollRef}
@@ -1811,22 +1831,28 @@ export default function ChatScreen() {
                   </View>
                 ) : messages.length ? (
                   messages.map((message, index) => {
-                    const previousMessage = messages[index - 1];
-                    const showDateSeparator =
-                      index === 0 ||
-                      getLocalDateKey(previousMessage.created_at) !==
-                        getLocalDateKey(message.created_at);
+                    const isMine = message.sender_id === currentUserId;
+                    const endsGroup = endsReceivedGroup(
+                      messages,
+                      index,
+                      (item) => item.sender_id !== currentUserId,
+                      (item) => item.sender_id,
+                    );
+                    // The typing bubble carries the avatar while the professional writes.
+                    const showAvatar =
+                      endsGroup && !(isProfessionalTyping && index === messages.length - 1);
 
                     return (
                       <React.Fragment key={message.id}>
-                        {showDateSeparator ? (
-                          <View style={styles.dateSeparator}>
-                            <Text style={styles.dateSeparatorText}>
-                              {formatMessageDateLabel(message.created_at)}
-                            </Text>
-                          </View>
+                        {startsChatDay(messages, index, (item) => item.created_at) ? (
+                          <ChatDateChip label={formatChatDateLabel(message.created_at)} />
                         ) : null}
                         <View
+                          style={
+                            index > 0 && messages[index - 1].sender_id !== message.sender_id
+                              ? styles.messageGroupStart
+                              : null
+                          }
                           onLayout={(event) => {
                             messageOffsetsRef.current.set(
                               message.id,
@@ -1836,7 +1862,12 @@ export default function ChatScreen() {
                         >
                           <MessageBubble
                             message={message}
-                            isMine={message.sender_id === currentUserId}
+                            isMine={isMine}
+                            avatar={
+                              showAvatar ? (
+                                <ConversationAvatar conversation={activeConversation} size={26} />
+                              ) : null
+                            }
                             senderLabel={getSenderLabel}
                             onReply={setReplyToMessage}
                             onDelete={handleDeleteMessage}
@@ -1853,13 +1884,103 @@ export default function ChatScreen() {
                     );
                   })
                 ) : (
-                  <View style={styles.emptyThread}>
-                    <Text style={styles.emptyTitle}>Nuevo chat</Text>
-                    <Text style={styles.emptyCopy}>
-                      Envía el primer mensaje cuando estés listo.
-                    </Text>
-                  </View>
+                  <ChatEmptyState
+                    avatar={<ConversationAvatar conversation={activeConversation} size={56} />}
+                    title={`Escríbele a ${
+                      activeConversation.participant.name?.trim() ||
+                      buildDisplayName(activeConversation.participant)
+                    }`}
+                    copy="Pregúntale lo que necesites sobre tu plan; te responde en este chat."
+                  >
+                    {activeConversation.can_send
+                      ? EMPTY_CHAT_SUGGESTIONS.map((suggestion) => (
+                          <ChatSuggestionChip
+                            key={suggestion.label}
+                            identity="professional"
+                            label={suggestion.label}
+                            disabled={isInputDisabled}
+                            accessibilityHint={
+                              suggestion.draft
+                                ? 'Prepara un borrador para que lo revises antes de enviarlo'
+                                : 'Abre el selector de imágenes'
+                            }
+                            onPress={() => {
+                              if (suggestion.draft) {
+                                setDraft(suggestion.draft);
+                              } else {
+                                void handlePickImage();
+                              }
+                            }}
+                          />
+                        ))
+                      : null}
+                  </ChatEmptyState>
                 )}
+
+                {isProfessionalTyping && !isLoadingMessages ? (
+                  <ChatTypingBubble
+                    identity="professional"
+                    avatar={<ConversationAvatar conversation={activeConversation} size={26} />}
+                    label={`${buildDisplayName(activeConversation.participant)} está escribiendo`}
+                  />
+                ) : null}
+
+                {canConfirmScheduleProposal && scheduleProposal ? (
+                  <ChatReceivedRow fill style={styles.messageGroupStart}>
+                    <ChatCardFrame
+                      title="Nuevo horario propuesto"
+                      dateLabel={scheduleProposal.dateLabel}
+                      accessibilityLabel={`Nuevo horario propuesto: ${pendingProposalLabel ?? ''}`}
+                      groupForAccessibility={false}
+                    >
+                      <View style={styles.proposalRow}>
+                        <View style={styles.proposalIcon}>
+                          <Ionicons name="calendar-outline" size={20} color={aurora.tones.blue.ink} />
+                        </View>
+                        <View style={styles.proposalCopy}>
+                          <Text style={styles.proposalTitle}>Primera cita</Text>
+                          <Text style={styles.proposalDetail}>{scheduleProposal.detail}</Text>
+                        </View>
+                      </View>
+                      <View style={styles.proposalActions}>
+                        <TouchableOpacity
+                          activeOpacity={0.78}
+                          disabled={isConfirmingProposal}
+                          onPress={confirmScheduleProposal}
+                          accessibilityRole="button"
+                          accessibilityLabel="Confirmar horario"
+                          accessibilityState={{ disabled: isConfirmingProposal }}
+                          style={[
+                            styles.proposalButton,
+                            styles.proposalButtonPrimary,
+                            isConfirmingProposal ? styles.proposalButtonDisabled : null,
+                          ]}
+                        >
+                          {isConfirmingProposal ? (
+                            <ActivityIndicator size="small" color={aurora.onTone} />
+                          ) : (
+                            <Text style={styles.proposalButtonPrimaryText}>Confirmar</Text>
+                          )}
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          activeOpacity={0.78}
+                          disabled={isConfirmingProposal || !activeConversation.can_send}
+                          onPress={() => setDraft('¿Podemos ver otro horario para la primera cita?')}
+                          accessibilityRole="button"
+                          accessibilityLabel="Pedir otro horario"
+                          accessibilityHint="Prepara un mensaje para que lo revises antes de enviarlo"
+                          style={[
+                            styles.proposalButton,
+                            styles.proposalButtonSoft,
+                            !activeConversation.can_send ? styles.proposalButtonDisabled : null,
+                          ]}
+                        >
+                          <Text style={styles.proposalButtonSoftText}>Otro horario</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </ChatCardFrame>
+                  </ChatReceivedRow>
+                ) : null}
               </ScrollView>
 
               {pendingNewMessageCount > 0 ? (
@@ -1910,33 +2031,6 @@ export default function ChatScreen() {
                 </View>
               ) : null}
 
-              {canConfirmScheduleProposal && pendingProposalLabel ? (
-                <View style={styles.scheduleProposalCard}>
-                  <View style={styles.scheduleProposalIcon}>
-                    <Ionicons name="calendar-outline" size={18} color={aurora.onTone} />
-                  </View>
-                  <View style={styles.scheduleProposalContent}>
-                    <Text style={styles.scheduleProposalTitle}>Nuevo horario propuesto</Text>
-                    <Text style={styles.scheduleProposalText}>{pendingProposalLabel}</Text>
-                  </View>
-                  <TouchableOpacity
-                    activeOpacity={0.78}
-                    disabled={isConfirmingProposal}
-                    onPress={confirmScheduleProposal}
-                    style={[
-                      styles.scheduleProposalButton,
-                      isConfirmingProposal ? styles.scheduleProposalButtonDisabled : null,
-                    ]}
-                  >
-                    {isConfirmingProposal ? (
-                      <ActivityIndicator size="small" color={aurora.onTone} />
-                    ) : (
-                      <Text style={styles.scheduleProposalButtonText}>Confirmar</Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-
               {!activeConversation.can_send ? (
                 <View style={styles.lockedNotice}>
                   <Ionicons name="lock-closed" size={15} color={theme.colors.warning} />
@@ -1947,7 +2041,10 @@ export default function ChatScreen() {
               ) : null}
 
               <ChatComposer
-                showSuggestions={!replyToMessage}
+                placeholder={`Escribe a ${
+                  activeConversation.participant.name?.trim() ||
+                  buildDisplayName(activeConversation.participant)
+                }`}
                 draft={draft}
                 pendingFiles={pendingFiles}
                 disabled={isInputDisabled}
@@ -2040,7 +2137,7 @@ export default function ChatScreen() {
                     style={styles.conversationItem}
                     onPress={() => setActiveConversationId(conversation.id)}
                   >
-                    <ConversationAvatar conversation={conversation} />
+                    <ConversationAvatar conversation={conversation} size={46} />
                     <View style={styles.conversationContent}>
                       <View style={styles.conversationTop}>
                         <Text style={styles.conversationName} numberOfLines={1}>
@@ -2131,39 +2228,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     threadShell: {
       flex: 1,
     },
-    threadHeader: {
-      backgroundColor: aurora.glass,
-      minHeight: 70,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: aurora.border,
-      paddingHorizontal: 10,
-      paddingVertical: 12,
-    },
-    threadIconButton: {
-      width: 42,
-      height: 42,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: borderRadius.full,
-    },
-    threadTitleBlock: {
-      flex: 1,
-      minWidth: 0,
-    },
-    threadTitle: {
-      color: aurora.text,
-      fontSize: 17,
-      ...auroraFont('extrabold'),
-    },
-    threadSubtitle: {
-      marginTop: 2,
-      color: aurora.faint,
-      fontSize: 13,
-      ...auroraFont('semibold'),
-    },
     listScreenContent: {
       flexGrow: 1,
       padding: spacing.md,
@@ -2234,25 +2298,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       borderRadius: borderRadius.full,
       backgroundColor: aurora.tones.blue.soft,
     },
-    threadAvatar: {
-      width: 44,
-      height: 44,
-      borderColor: aurora.tones.blue.line,
-      backgroundColor: aurora.tones.blue.soft,
-    },
-    avatarImage: {
-      width: '100%',
-      height: '100%',
-    },
-    avatarText: {
-      color: aurora.onTone,
-      fontSize: fontSize.base,
-      ...auroraFont('extrabold'),
-      textTransform: 'uppercase',
-    },
-    threadAvatarText: {
-      fontSize: fontSize.lg,
-    },
     conversationContent: {
       flex: 1,
       minWidth: 0,
@@ -2295,24 +2340,9 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     messagesContent: {
       flexGrow: 1,
       justifyContent: 'flex-end',
-      gap: 12,
+      gap: 8,
       padding: spacing.md,
       paddingBottom: spacing.lg,
-    },
-    dateSeparator: {
-      alignSelf: 'center',
-      marginVertical: 2,
-      paddingVertical: 5,
-      paddingHorizontal: 12,
-      borderRadius: 999,
-      borderWidth: 1,
-      borderColor: aurora.glassBorder,
-      backgroundColor: aurora.glass,
-    },
-    dateSeparatorText: {
-      color: aurora.muted,
-      fontSize: 11,
-      ...auroraFont('bold'),
     },
     listSubtitle: {
       ...auroraFont('medium'),
@@ -2336,13 +2366,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       backgroundColor: aurora.surface,
       padding: spacing.xl,
     },
-    emptyThread: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.xs,
-      paddingVertical: spacing.xl,
-    },
     emptyTitle: {
       color: aurora.text,
       fontSize: fontSize.lg,
@@ -2356,41 +2379,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       lineHeight: 20,
       textAlign: 'center',
     },
-    messageRow: {
-      width: '100%',
-      alignItems: 'flex-start',
-    },
-    messageRowMine: {
-      alignItems: 'flex-end',
-    },
-    messageBubble: {
-      boxShadow: aurora.shadow,
-      maxWidth: '82%',
-      gap: spacing.xs,
-      borderWidth: 1,
-      borderColor: aurora.border,
-      borderRadius: 20,
-      borderBottomLeftRadius: borderRadius.sm,
-      backgroundColor: aurora.surface,
-      padding: 12,
-    },
-    messageBubbleMine: {
-      borderColor: 'rgba(255,255,255,0.24)',
-      borderBottomLeftRadius: 20,
-      borderBottomRightRadius: borderRadius.sm,
-      backgroundColor: aurora.tones.blue.tone,
-    },
-    messageGradient: {
-      borderRadius: 20,
-      borderBottomRightRadius: borderRadius.sm,
-    },
-    messageBubbleSending: {
-      opacity: 0.72,
-    },
-    messageBubbleFailed: {
-      borderColor: `${theme.colors.error}88`,
-      backgroundColor: `${theme.colors.error}18`,
-    },
     messageBubbleHighlighted: {
       borderColor: aurora.tones.blue.tone,
       shadowColor: aurora.tones.blue.tone,
@@ -2398,18 +2386,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       shadowOpacity: 0.34,
       shadowRadius: 8,
       elevation: 3,
-    },
-    messageBody: {
-      ...auroraFont('medium'),
-      color: aurora.text,
-      fontSize: 15,
-      lineHeight: 21,
-    },
-    messageBodyMine: {
-      color: aurora.onTone,
-    },
-    messageBodyFailed: {
-      color: aurora.onTone,
     },
     messageDeleted: {
       color: aurora.faint,
@@ -2448,48 +2424,79 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     replyTextMine: {
       color: aurora.onTone,
     },
-    messageMeta: {
-      alignSelf: 'flex-end',
+    sentBlock: {
+      alignItems: 'flex-end',
+    },
+    // A little more air where the other side starts talking.
+    messageGroupStart: {
+      marginTop: 6,
+    },
+    proposalRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 3,
-      marginTop: 2,
+      gap: 12,
     },
-    messageMetaMine: {
-      alignSelf: 'flex-end',
+    proposalIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: aurora.tones.blue.soft,
     },
-    messageTime: {
-      color: aurora.faint,
-      fontSize: 11,
+    proposalCopy: {
+      flex: 1,
+      minWidth: 0,
+    },
+    proposalTitle: {
+      ...auroraFont('extrabold'),
+      color: aurora.text,
+      fontSize: 16,
+      lineHeight: 21,
+    },
+    proposalDetail: {
       ...auroraFont('medium'),
+      color: aurora.muted,
+      fontSize: 13,
+      lineHeight: 18,
     },
-    messageTimeMine: {
-      color: aurora.onTone,
+    proposalActions: {
+      flexDirection: 'row',
+      gap: 8,
     },
-    messageTimeFailed: {
+    proposalButton: {
+      flex: 1,
+      height: 44,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    proposalButtonPrimary: {
+      backgroundColor: aurora.tones.blue.tone,
+    },
+    proposalButtonSoft: {
+      borderWidth: 1,
+      borderColor: aurora.tones.blue.line,
+      backgroundColor: aurora.tones.blue.soft,
+    },
+    proposalButtonDisabled: {
+      opacity: 0.6,
+    },
+    proposalButtonPrimaryText: {
+      ...auroraFont('bold'),
       color: aurora.onTone,
+      fontSize: 14,
+    },
+    proposalButtonSoftText: {
+      ...auroraFont('bold'),
+      color: aurora.tones.blue.ink,
+      fontSize: 14,
     },
     messageReceipt: {
       width: 17,
       height: 17,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    messageRetryButton: {
-      backgroundColor: aurora.surface,
-      borderRadius: 8,
-      paddingVertical: 4,
-      paddingHorizontal: 6,
-      alignSelf: 'flex-end',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      marginTop: 2,
-    },
-    messageRetryText: {
-      color: theme.colors.error,
-      fontSize: 11,
-      ...auroraFont('extrabold'),
     },
     attachmentList: {
       gap: spacing.xs,
@@ -2573,60 +2580,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       paddingHorizontal: spacing.md,
     },
     newMessagesButtonText: {
-      color: aurora.onTone,
-      fontSize: fontSize.xs,
-      ...auroraFont('extrabold'),
-    },
-    scheduleProposalCard: {
-      minHeight: 76,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginHorizontal: 12,
-      marginBottom: spacing.sm,
-      borderWidth: 1,
-      borderColor: 'rgba(45,212,191,0.34)',
-      borderRadius: borderRadius.lg,
-      backgroundColor: 'rgba(20,184,166,0.16)',
-      padding: spacing.sm,
-    },
-    scheduleProposalIcon: {
-      width: 36,
-      height: 36,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      backgroundColor: aurora.tones.blue.tone,
-    },
-    scheduleProposalContent: {
-      flex: 1,
-      minWidth: 0,
-    },
-    scheduleProposalTitle: {
-      color: theme.colors.success,
-      fontSize: fontSize.xs,
-      ...auroraFont('extrabold'),
-      textTransform: 'uppercase',
-    },
-    scheduleProposalText: {
-      marginTop: 3,
-      color: aurora.text,
-      fontSize: fontSize.sm,
-      ...auroraFont('extrabold'),
-    },
-    scheduleProposalButton: {
-      minHeight: 38,
-      minWidth: 92,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: borderRadius.full,
-      backgroundColor: aurora.tones.blue.tone,
-      paddingHorizontal: spacing.md,
-    },
-    scheduleProposalButtonDisabled: {
-      opacity: 0.64,
-    },
-    scheduleProposalButtonText: {
       color: aurora.onTone,
       fontSize: fontSize.xs,
       ...auroraFont('extrabold'),
