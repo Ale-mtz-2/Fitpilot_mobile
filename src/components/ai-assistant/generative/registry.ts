@@ -7,9 +7,11 @@ import {
 import { DailyMenuChoiceCard } from './DailyMenuChoiceCard';
 import { ExerciseListCard } from './ExerciseListCard';
 import { FoodSwapCard } from './FoodSwapCard';
+import { LiftProgressCard } from './LiftProgressCard';
 import { MacroRingsCard } from './MacroRingsCard';
 import { MealCard } from './MealCard';
 import { MemorySavedCard } from './MemorySavedCard';
+import { MuscleVolumeCard } from './MuscleVolumeCard';
 import { NextWorkoutCard } from './NextWorkoutCard';
 import { TrendChartCard } from './TrendChartCard';
 
@@ -68,5 +70,13 @@ export const AI_ASSISTANT_CARD_REGISTRY: Record<
   'daily_menu_choice@1': {
     validate: AI_ASSISTANT_UI_VALIDATORS['daily_menu_choice@1'],
     Component: DailyMenuChoiceCard as CardComponent,
+  },
+  'muscle_volume@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['muscle_volume@1'],
+    Component: MuscleVolumeCard as CardComponent,
+  },
+  'lift_progress@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['lift_progress@1'],
+    Component: LiftProgressCard as CardComponent,
   },
 };

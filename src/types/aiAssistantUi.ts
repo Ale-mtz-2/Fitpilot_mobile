@@ -155,6 +155,55 @@ export type DailyMenuChoicePropsV1 = {
   options: DailyMenuOptionV1[];
 };
 
+export type MuscleVolumeRowV1 = {
+  name: string;
+  effective_sets: number;
+  total_sets: number;
+};
+
+/**
+ * muscle_volume@1: the week's planned sets per muscle. Effective sets are
+ * those at RIR 3 or less, RPE 7 or more, or 65 % 1RM or more; secondary
+ * muscles count half. It is what the program plans, not what was logged.
+ */
+export type MuscleVolumePropsV1 = {
+  week_start: string;
+  week_end: string;
+  /** The program's microcycle when the period is the current one. */
+  microcycle: string | null;
+  sessions: number;
+  total_effective_sets: number;
+  muscles: MuscleVolumeRowV1[];
+};
+
+export type LiftMetricV1 = 'best_weight' | 'e1rm' | 'top_set_weight' | 'best_reps' | 'best_hold';
+export type LiftUnitV1 = 'kg' | 'reps' | 's';
+export type LiftTrendV1 = 'rising' | 'stable' | 'declining' | 'insufficient';
+export type LiftRangeV1 = '4w' | '8w' | '12w' | 'all';
+
+export type LiftProgressItemV1 = {
+  /** Opens /workouts/exercises/[exerciseId]. */
+  exercise_id: string;
+  name: string;
+  metric: LiftMetricV1;
+  unit: LiftUnitV1;
+  sessions: number;
+  last_performed_on: string | null;
+  latest: number | null;
+  latest_reps: number | null;
+  first: number | null;
+  change: number | null;
+  trend: LiftTrendV1 | null;
+  /** One value per session, oldest first. */
+  points: number[];
+};
+
+/** lift_progress@1: logged loads of one or more exercises over a range. */
+export type LiftProgressPropsV1 = {
+  range: LiftRangeV1;
+  exercises: LiftProgressItemV1[];
+};
+
 export type AiAssistantUiPropsByComponent = {
   macro_rings: { 1: MacroRingsPropsV1 };
   meal_card: { 1: MealCardPropsV1 };
@@ -164,6 +213,8 @@ export type AiAssistantUiPropsByComponent = {
   memory_saved: { 1: MemorySavedPropsV1 };
   food_swap: { 1: FoodSwapPropsV1 };
   daily_menu_choice: { 1: DailyMenuChoicePropsV1 };
+  muscle_volume: { 1: MuscleVolumePropsV1 };
+  lift_progress: { 1: LiftProgressPropsV1 };
 };
 
 export type AiAssistantUiComponent = keyof AiAssistantUiPropsByComponent;

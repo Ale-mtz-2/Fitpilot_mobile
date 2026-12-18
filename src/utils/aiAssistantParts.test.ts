@@ -5,6 +5,9 @@ import {
   aiAssistantTargetProgress,
   describeAiAssistantCardDate,
   getAiAssistantCards,
+  describeAiAssistantLiftChange,
+  describeAiAssistantWeek,
+  formatAiAssistantLift,
   insertAiAssistantStreamedCard,
   latestAiAssistantCardAction,
   sanitizeAiAssistantCardActions,
@@ -13,7 +16,9 @@ import {
   stripAiAssistantCardLines,
   validateDailyMenuChoiceV1,
   validateFoodSwapV1,
+  validateLiftProgressV1,
   validateMacroRingsV1,
+  validateMuscleVolumeV1,
   validateMealCardV1,
   validateNextWorkoutV1,
 } from './aiAssistantParts';
@@ -93,6 +98,8 @@ describe('card validators', () => {
       'memory_saved@1',
       'food_swap@1',
       'daily_menu_choice@1',
+      'muscle_volume@1',
+      'lift_progress@1',
     ]);
   });
 });
@@ -233,5 +240,68 @@ describe('card helpers', () => {
     expect(aiAssistantTargetProgress(80, null)).toBeNull();
     expect(aiAssistantTargetProgress(null, 160)).toBeNull();
     expect(aiAssistantTargetProgress(80, 0)).toBeNull();
+  });
+});
+
+const muscleVolume = {
+  week_start: '2026-12-16',
+  week_end: '2026-12-22',
+  microcycle: 'Semana 3',
+  sessions: 2,
+  total_effective_sets: 18.5,
+  muscles: [
+    { name: 'Cuádriceps', effective_sets: 8, total_sets: 9 },
+    { name: 'Glúteos', effective_sets: 4.5, total_sets: 6 },
+  ],
+};
+
+const liftProgress = {
+  range: '8w',
+  exercises: [
+    {
+      exercise_id: '5',
+      name: 'Sentadilla trasera',
+      metric: 'best_weight',
+      unit: 'kg',
+      sessions: 4,
+      last_performed_on: '2026-12-14',
+      latest: 100,
+      latest_reps: 8,
+      first: 90,
+      change: 10,
+      trend: 'rising',
+      points: [90, 92.5, 95, 100],
+    },
+  ],
+};
+
+describe('training card validators', () => {
+  it('accepts the week volume and the loads', () => {
+    expect(validateMuscleVolumeV1(muscleVolume)).toEqual(muscleVolume);
+    expect(validateMuscleVolumeV1({ ...muscleVolume, microcycle: null })).toMatchObject({ microcycle: null });
+    expect(validateLiftProgressV1(liftProgress)).toEqual(liftProgress);
+  });
+
+  it('rejects volume rows that are not half sets and loads without an id', () => {
+    expect(
+      validateMuscleVolumeV1({ ...muscleVolume, muscles: [{ name: 'Pecho', effective_sets: 2.3, total_sets: 3 }] }),
+    ).toBeNull();
+    expect(validateMuscleVolumeV1({ ...muscleVolume, muscles: [] })).toBeNull();
+    expect(
+      validateLiftProgressV1({ ...liftProgress, exercises: [{ ...liftProgress.exercises[0], exercise_id: '../5' }] }),
+    ).toBeNull();
+    expect(validateLiftProgressV1({ ...liftProgress, range: '3m' })).toBeNull();
+    expect(
+      validateLiftProgressV1({ ...liftProgress, exercises: [{ ...liftProgress.exercises[0], points: [1, 'x'] }] }),
+    ).toBeNull();
+  });
+
+  it('writes loads and weeks the way the cards show them', () => {
+    expect(formatAiAssistantLift(92.5, 'kg')).toBe('92.5 kg');
+    expect(describeAiAssistantLiftChange(10, 'kg')).toBe('+10 kg');
+    expect(describeAiAssistantLiftChange(-2.5, 'kg')).toBe('−2.5 kg');
+    expect(describeAiAssistantLiftChange(0, 'reps')).toBe('Sin cambio');
+    expect(describeAiAssistantWeek('2026-12-14', '2026-12-20')).toBe('14 al 20 dic');
+    expect(describeAiAssistantWeek('2026-12-29', '2027-01-04')).toBe('29 dic al 4 ene');
   });
 });

@@ -15,6 +15,12 @@ import type {
   MacroRingsPropsV1,
   MealCardPropsV1,
   NextWorkoutPropsV1,
+  LiftProgressItemV1,
+  LiftProgressPropsV1,
+  LiftRangeV1,
+  LiftUnitV1,
+  MuscleVolumePropsV1,
+  MuscleVolumeRowV1,
 } from '../types/aiAssistantUi';
 
 /**
@@ -407,6 +413,131 @@ export const validateDailyMenuChoiceV1 = (value: unknown): DailyMenuChoicePropsV
   };
 };
 
+const MAX_MUSCLE_ROWS = 14;
+
+const halfStep = (value: unknown): number | null => {
+  const number = finite(value);
+  return number !== null && number >= 0 && Number.isInteger(number * 2) ? number : null;
+};
+
+export const validateMuscleVolumeV1 = (value: unknown): MuscleVolumePropsV1 | null => {
+  if (!isObject(value)) return null;
+  const start = dateKey(value.week_start);
+  const end = dateKey(value.week_end);
+  const sessions = wholeNumber(value.sessions);
+  const total = finite(value.total_effective_sets);
+  const microcycle = textOrNull(value.microcycle);
+  if (
+    !start ||
+    !end ||
+    sessions === null ||
+    total === null ||
+    microcycle === undefined ||
+    !Array.isArray(value.muscles)
+  ) {
+    return null;
+  }
+  const muscles: MuscleVolumeRowV1[] = [];
+  for (const row of value.muscles.slice(0, MAX_MUSCLE_ROWS)) {
+    const name = isObject(row) ? text(row.name, 60) : null;
+    const effective = isObject(row) ? halfStep(row.effective_sets) : null;
+    const totalSets = isObject(row) ? halfStep(row.total_sets) : null;
+    if (!name || effective === null || totalSets === null) return null;
+    muscles.push({ name, effective_sets: effective, total_sets: totalSets });
+  }
+  if (!muscles.length) return null;
+  return { week_start: start, week_end: end, microcycle, sessions, total_effective_sets: total, muscles };
+};
+
+const LIFT_METRICS = ['best_weight', 'e1rm', 'top_set_weight', 'best_reps', 'best_hold'] as const;
+const LIFT_UNITS = ['kg', 'reps', 's'] as const;
+const LIFT_TRENDS = ['rising', 'stable', 'declining', 'insufficient'] as const;
+const LIFT_RANGES = ['4w', '8w', '12w', 'all'] as const;
+const MAX_LIFTS = 6;
+const MAX_LIFT_POINTS = 20;
+
+const liftItem = (value: unknown): LiftProgressItemV1 | null => {
+  if (!isObject(value)) return null;
+  const id = text(value.exercise_id, 32);
+  const name = text(value.name, 80);
+  const metric = LIFT_METRICS.find((entry) => entry === value.metric);
+  const unit = LIFT_UNITS.find((entry) => entry === value.unit);
+  const sessions = wholeNumber(value.sessions);
+  const lastOn = value.last_performed_on === null ? null : dateKey(value.last_performed_on);
+  const latest = finiteOrNull(value.latest);
+  const latestReps = value.latest_reps === null || value.latest_reps === undefined ? null : wholeNumber(value.latest_reps, 1);
+  const first = finiteOrNull(value.first);
+  const change = finiteOrNull(value.change);
+  const trend =
+    value.trend === null || value.trend === undefined
+      ? null
+      : (LIFT_TRENDS.find((entry) => entry === value.trend) ?? undefined);
+  if (
+    !id ||
+    !/^[\w-]+$/.test(id) ||
+    !name ||
+    !metric ||
+    !unit ||
+    sessions === null ||
+    (lastOn === null && value.last_performed_on !== null) ||
+    latest === undefined ||
+    (latestReps === null && value.latest_reps != null) ||
+    first === undefined ||
+    change === undefined ||
+    trend === undefined ||
+    !Array.isArray(value.points)
+  ) {
+    return null;
+  }
+  const points = value.points.slice(-MAX_LIFT_POINTS).map(finite);
+  if (points.some((point) => point === null)) return null;
+  return {
+    exercise_id: id,
+    name,
+    metric,
+    unit,
+    sessions,
+    last_performed_on: lastOn,
+    latest,
+    latest_reps: latestReps,
+    first,
+    change,
+    trend,
+    points: points as number[],
+  };
+};
+
+export const validateLiftProgressV1 = (value: unknown): LiftProgressPropsV1 | null => {
+  if (!isObject(value)) return null;
+  const range = LIFT_RANGES.find((entry) => entry === value.range);
+  if (!range || !Array.isArray(value.exercises)) return null;
+  const exercises = value.exercises.slice(0, MAX_LIFTS).map(liftItem);
+  if (!exercises.length || exercises.some((item) => item === null)) return null;
+  return { range, exercises: exercises as LiftProgressItemV1[] };
+};
+
+const LIFT_RANGE_LABELS: Record<LiftRangeV1, string> = {
+  '4w': '4 semanas',
+  '8w': '8 semanas',
+  '12w': '12 semanas',
+  all: 'Todo',
+};
+
+export const describeAiAssistantLiftRange = (range: LiftRangeV1) => LIFT_RANGE_LABELS[range];
+
+const formatLiftNumber = (value: number) =>
+  Number.isInteger(value) ? String(value) : value.toFixed(1).replace(/\.0$/, '');
+
+/** "100 kg", "12 reps" or "45 s". */
+export const formatAiAssistantLift = (value: number, unit: LiftUnitV1) =>
+  `${formatLiftNumber(value)} ${unit === 'kg' ? 'kg' : unit === 'reps' ? 'reps' : 's'}`;
+
+/** "+10 kg", "−2.5 kg" or "Sin cambio". */
+export const describeAiAssistantLiftChange = (change: number, unit: LiftUnitV1) =>
+  change === 0
+    ? 'Sin cambio'
+    : `${change > 0 ? '+' : '−'}${formatAiAssistantLift(Math.abs(change), unit)}`;
+
 /**
  * Every card this app can draw, by "component@version". It is also what the
  * app announces to the backend as ui_capabilities.
@@ -420,6 +551,8 @@ export const AI_ASSISTANT_UI_VALIDATORS = {
   'memory_saved@1': validateMemorySavedV1,
   'food_swap@1': validateFoodSwapV1,
   'daily_menu_choice@1': validateDailyMenuChoiceV1,
+  'muscle_volume@1': validateMuscleVolumeV1,
+  'lift_progress@1': validateLiftProgressV1,
 } as const;
 
 export type AiAssistantKnownUiKey = keyof typeof AI_ASSISTANT_UI_VALIDATORS;
@@ -514,6 +647,16 @@ export const describeAiAssistantCardDate = (date: string, today: string): string
     if (offset === 1) return 'Mañana';
   }
   return `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+};
+
+/** "14 al 20 dic" or "29 dic al 4 ene". */
+export const describeAiAssistantWeek = (start: string, end: string): string => {
+  if (!DATE_KEY.test(start) || !DATE_KEY.test(end)) return '';
+  const month = (key: string) => MONTHS[Number(key.slice(5, 7)) - 1];
+  const day = (key: string) => Number(key.slice(8, 10));
+  return month(start) === month(end)
+    ? `${day(start)} al ${day(end)} ${month(end)}`
+    : `${day(start)} ${month(start)} al ${day(end)} ${month(end)}`;
 };
 
 /** Share of a target, 0–1, or null when there is no target to measure against. */
