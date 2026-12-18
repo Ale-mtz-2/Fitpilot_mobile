@@ -1,6 +1,11 @@
+import type { AiAssistantCardAction } from '../types/aiAssistant';
 import type {
   ExerciseListItemV1,
+  DailyMenuChoicePropsV1,
+  DailyMenuOptionV1,
   ExerciseListPropsV1,
+  FoodSwapOptionV1,
+  FoodSwapPropsV1,
   MemorySavedPropsV1,
   TrendChartPropsV1,
   AiAssistantMealItemV1,
@@ -318,6 +323,90 @@ export const validateMemorySavedV1 = (value: unknown): MemorySavedPropsV1 | null
   return { memory_id: memoryId, content, category };
 };
 
+const MAX_SWAP_OPTIONS = 5;
+const MAX_MENU_OPTIONS = 6;
+
+const foodSwapOption = (value: unknown): FoodSwapOptionV1 | null => {
+  if (!isObject(value)) return null;
+  const foodId = wholeNumber(value.food_id, 1);
+  const name = text(value.name, 120);
+  const portion = textOrNull(value.portion);
+  const calories = finiteOrNull(value.calories_kcal);
+  if (foodId === null || !name || portion === undefined || calories === undefined) return null;
+  return { food_id: foodId, name, portion, calories_kcal: calories };
+};
+
+export const validateFoodSwapV1 = (value: unknown): FoodSwapPropsV1 | null => {
+  if (!isObject(value)) return null;
+  const date = dateKey(value.date);
+  const menuId = wholeNumber(value.menu_id, 1);
+  const menuItemId = wholeNumber(value.menu_item_id, 1);
+  const mealName = text(value.meal_name);
+  const recipeTitle = textOrNull(value.recipe_title);
+  const originalName = textOrNull(value.original_name);
+  const current = isObject(value.current) ? value.current : null;
+  const currentId = current ? wholeNumber(current.food_id, 1) : null;
+  const currentName = current ? text(current.name, 120) : null;
+  const currentPortion = current ? textOrNull(current.portion) : undefined;
+  if (
+    !date ||
+    menuId === null ||
+    menuItemId === null ||
+    !mealName ||
+    recipeTitle === undefined ||
+    originalName === undefined ||
+    currentId === null ||
+    !currentName ||
+    currentPortion === undefined ||
+    !Array.isArray(value.options) ||
+    value.options.length === 0
+  ) {
+    return null;
+  }
+  const options = value.options.slice(0, MAX_SWAP_OPTIONS).map(foodSwapOption);
+  if (options.some((option) => option === null)) return null;
+  return {
+    date,
+    menu_id: menuId,
+    menu_item_id: menuItemId,
+    meal_name: mealName,
+    recipe_title: recipeTitle,
+    current: { food_id: currentId, name: currentName, portion: currentPortion },
+    original_name: originalName,
+    options: options as FoodSwapOptionV1[],
+  };
+};
+
+const menuOption = (value: unknown): DailyMenuOptionV1 | null => {
+  if (!isObject(value)) return null;
+  const menuId = wholeNumber(value.menu_id, 1);
+  const title = text(value.title);
+  const calories = finiteOrNull(value.calories_kcal);
+  const meals =
+    value.meal_count === null || value.meal_count === undefined ? null : wholeNumber(value.meal_count);
+  if (menuId === null || !title || calories === undefined) return null;
+  if (meals === null && value.meal_count != null) return null;
+  return { menu_id: menuId, title, calories_kcal: calories, meal_count: meals };
+};
+
+export const validateDailyMenuChoiceV1 = (value: unknown): DailyMenuChoicePropsV1 | null => {
+  if (!isObject(value)) return null;
+  const date = dateKey(value.date);
+  const currentId = optionalId(value.current_menu_id);
+  const currentTitle = textOrNull(value.current_title);
+  if (!date || currentId === undefined || currentTitle === undefined || !Array.isArray(value.options)) {
+    return null;
+  }
+  const options = value.options.slice(0, MAX_MENU_OPTIONS).map(menuOption);
+  if (options.length < 2 || options.some((option) => option === null)) return null;
+  return {
+    date,
+    current_menu_id: currentId,
+    current_title: currentTitle,
+    options: options as DailyMenuOptionV1[],
+  };
+};
+
 /**
  * Every card this app can draw, by "component@version". It is also what the
  * app announces to the backend as ui_capabilities.
@@ -329,6 +418,8 @@ export const AI_ASSISTANT_UI_VALIDATORS = {
   'exercise_list@1': validateExerciseListV1,
   'trend_chart@1': validateTrendChartV1,
   'memory_saved@1': validateMemorySavedV1,
+  'food_swap@1': validateFoodSwapV1,
+  'daily_menu_choice@1': validateDailyMenuChoiceV1,
 } as const;
 
 export type AiAssistantKnownUiKey = keyof typeof AI_ASSISTANT_UI_VALIDATORS;
@@ -519,3 +610,47 @@ export const sanitizeAiAssistantQuickReplies = (value: unknown): string[] | unde
 /** The answer's id in the backend's usage log, or undefined. */
 export const sanitizeAiAssistantGenerationId = (value: unknown): string | undefined =>
   typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : undefined;
+
+const ACTION_KINDS = ['food_swap', 'daily_menu_choice'] as const;
+const ACTION_STATUSES = ['applied', 'undone', 'failed'] as const;
+const MAX_CARD_ACTIONS = 20;
+
+/** What the client did with an answer's proposal cards, or undefined. */
+export const sanitizeAiAssistantCardActions = (
+  value: unknown,
+): AiAssistantCardAction[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const actions: AiAssistantCardAction[] = [];
+  for (const entry of value.slice(-MAX_CARD_ACTIONS)) {
+    if (!isObject(entry)) continue;
+    const cardId = text(entry.card_id, 40);
+    const action = ACTION_KINDS.find((kind) => kind === entry.action);
+    const status = ACTION_STATUSES.find((kind) => kind === entry.status);
+    const detail = isObject(entry.detail) ? entry.detail : {};
+    const from = text(detail.from, 120);
+    const to = text(detail.to, 120);
+    if (!cardId || !action || !status || typeof entry.at !== 'string') continue;
+    actions.push({
+      card_id: cardId,
+      action,
+      status,
+      detail: { ...(from ? { from } : {}), ...(to ? { to } : {}) },
+      at: entry.at,
+    });
+  }
+  return actions.length ? actions : undefined;
+};
+
+/**
+ * The last change made with one card, which is what the card shows. A failed
+ * try changed nothing, so it is skipped.
+ */
+export const latestAiAssistantCardAction = (
+  actions: readonly AiAssistantCardAction[] | undefined,
+  cardId: string,
+): AiAssistantCardAction | null => {
+  const own = (actions ?? []).filter(
+    (entry) => entry.card_id === cardId && entry.status !== 'failed',
+  );
+  return own.length ? own[own.length - 1] : null;
+};

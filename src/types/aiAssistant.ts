@@ -25,6 +25,19 @@ export type AiAssistantMessage = {
   quickReplies?: string[];
   /** The client's thumbs up or down on this answer. */
   feedback?: AiAssistantFeedbackRating;
+  /** What the client did with this answer's proposal cards, oldest first. */
+  actions?: AiAssistantCardAction[];
+};
+
+export type AiAssistantCardActionKind = 'food_swap' | 'daily_menu_choice';
+
+/** One thing the client did with a proposal card. */
+export type AiAssistantCardAction = {
+  card_id: string;
+  action: AiAssistantCardActionKind;
+  status: 'applied' | 'undone' | 'failed';
+  detail: { from?: string; to?: string };
+  at: string;
 };
 
 export type AiAssistantFeedbackRating = 'positive' | 'negative';

@@ -1,11 +1,20 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { auroraFont, useAurora } from '../../theme/aurora';
-import { aiAssistantUiKey } from '../../utils/aiAssistantParts';
+import {
+  aiAssistantUiKey,
+  latestAiAssistantCardAction,
+} from '../../utils/aiAssistantParts';
+import type { AiAssistantCardAction } from '../../types/aiAssistant';
 import type { AiAssistantUiPart } from '../../types/aiAssistantUi';
 import { AI_ASSISTANT_CARD_REGISTRY } from './generative/registry';
 
-type Props = { cards: readonly AiAssistantUiPart[] };
+type Props = {
+  cards: readonly AiAssistantUiPart[];
+  /** The answer the cards belong to; action cards record what was done on it. */
+  messageId?: string;
+  actions?: readonly AiAssistantCardAction[];
+};
 
 const CardFallback: React.FC = () => {
   const aurora = useAurora();
@@ -42,7 +51,7 @@ class CardBoundary extends React.Component<
  * The cards of an answer, in order, above its text. Props were checked when
  * the message arrived or was loaded, so a card here always has its fields.
  */
-export const AiAssistantMessageParts: React.FC<Props> = React.memo(({ cards }) => {
+export const AiAssistantMessageParts: React.FC<Props> = React.memo(({ cards, messageId, actions }) => {
   if (!cards.length) return null;
   return (
     <View style={styles.cards}>
@@ -56,7 +65,18 @@ export const AiAssistantMessageParts: React.FC<Props> = React.memo(({ cards }) =
         const { Component } = entry;
         return (
           <CardBoundary key={card.id}>
-            <Component props={props as never} summary={card.summary} />
+            <Component
+              props={props as never}
+              summary={card.summary}
+              context={{
+                cardId: card.id,
+                messageId: messageId ?? null,
+                lastAction: latestAiAssistantCardAction(
+                  actions as AiAssistantCardAction[] | undefined,
+                  card.id,
+                ),
+              }}
+            />
           </CardBoundary>
         );
       })}

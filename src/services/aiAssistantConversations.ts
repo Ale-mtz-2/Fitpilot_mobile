@@ -224,3 +224,26 @@ export const setAiAssistantImportState = async (
     // Best-effort; the server stores a retried upload once.
   }
 };
+
+/**
+ * Records what the client did with a proposal card. The change itself already
+ * went through the diet endpoints; this is the record, kept with the message
+ * in a server conversation.
+ */
+export const recordAiAssistantAction = (input: {
+  action: 'food_swap' | 'daily_menu_choice';
+  status: 'applied' | 'undone' | 'failed';
+  cardId: string;
+  conversationId?: string | null;
+  messageId?: string | null;
+  detail?: { from?: string; to?: string };
+}) =>
+  nutritionClient.post('/ai-assistant/actions', {
+    action: input.action,
+    status: input.status,
+    card_id: input.cardId,
+    ...(input.conversationId && input.messageId
+      ? { conversation_id: input.conversationId, message_id: input.messageId }
+      : {}),
+    ...(input.detail ? { detail: input.detail } : {}),
+  });

@@ -7,6 +7,7 @@ import type {
   AiAssistantRole,
 } from '../types/aiAssistant';
 import {
+  sanitizeAiAssistantCardActions,
   sanitizeAiAssistantGenerationId,
   sanitizeAiAssistantParts,
   sanitizeAiAssistantQuickReplies,
@@ -64,8 +65,9 @@ const isRole = (value: unknown): value is AiAssistantRole =>
 /** What an answer keeps besides its text and cards, when well formed. */
 const answerExtras = (
   candidate: Partial<AiAssistantMessage>,
-): Pick<AiAssistantMessage, 'generationId' | 'quickReplies' | 'feedback'> => {
+): Pick<AiAssistantMessage, 'generationId' | 'quickReplies' | 'feedback' | 'actions'> => {
   const generationId = sanitizeAiAssistantGenerationId(candidate.generationId);
+  const actions = sanitizeAiAssistantCardActions(candidate.actions);
   const quickReplies = sanitizeAiAssistantQuickReplies(candidate.quickReplies);
   const feedback =
     candidate.feedback === 'positive' || candidate.feedback === 'negative'
@@ -75,6 +77,7 @@ const answerExtras = (
     ...(generationId ? { generationId } : {}),
     ...(quickReplies ? { quickReplies } : {}),
     ...(generationId && feedback ? { feedback } : {}),
+    ...(actions ? { actions } : {}),
   };
 };
 

@@ -1,16 +1,32 @@
 import type React from 'react';
+import type { AiAssistantCardAction } from '../../../types/aiAssistant';
 import {
   AI_ASSISTANT_UI_VALIDATORS,
   type AiAssistantKnownUiKey,
 } from '../../../utils/aiAssistantParts';
+import { DailyMenuChoiceCard } from './DailyMenuChoiceCard';
 import { ExerciseListCard } from './ExerciseListCard';
+import { FoodSwapCard } from './FoodSwapCard';
 import { MacroRingsCard } from './MacroRingsCard';
 import { MealCard } from './MealCard';
 import { MemorySavedCard } from './MemorySavedCard';
 import { NextWorkoutCard } from './NextWorkoutCard';
 import { TrendChartCard } from './TrendChartCard';
 
-type CardComponent = React.ComponentType<{ props: never; summary: string }>;
+/** Where a card sits; only the cards that act use it. */
+export type AiAssistantCardContext = {
+  cardId: string;
+  /** Null while the answer is still arriving. */
+  messageId: string | null;
+  /** The last thing the client did with this card. */
+  lastAction: AiAssistantCardAction | null;
+};
+
+type CardComponent = React.ComponentType<{
+  props: never;
+  summary: string;
+  context: AiAssistantCardContext;
+}>;
 
 /**
  * Every card the assistant can show, by "component@version": its validator
@@ -44,5 +60,13 @@ export const AI_ASSISTANT_CARD_REGISTRY: Record<
   'memory_saved@1': {
     validate: AI_ASSISTANT_UI_VALIDATORS['memory_saved@1'],
     Component: MemorySavedCard as CardComponent,
+  },
+  'food_swap@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['food_swap@1'],
+    Component: FoodSwapCard as CardComponent,
+  },
+  'daily_menu_choice@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['daily_menu_choice@1'],
+    Component: DailyMenuChoiceCard as CardComponent,
   },
 };

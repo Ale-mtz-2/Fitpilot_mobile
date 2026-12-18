@@ -69,7 +69,12 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
     if (!cards.length) return bubble;
     return (
       <View>
-        <AiAssistantMessageParts cards={cards} />
+        <AiAssistantMessageParts
+          cards={cards}
+          // While it streams the answer has no final id; cards cannot act yet.
+          messageId={streaming ? undefined : message.id}
+          actions={message.actions}
+        />
         {content || typing ? bubble : null}
       </View>
     );

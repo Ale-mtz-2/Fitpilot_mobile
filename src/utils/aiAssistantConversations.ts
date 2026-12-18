@@ -6,6 +6,7 @@ import type {
   AiAssistantShare,
 } from '../types/aiAssistant';
 import {
+  sanitizeAiAssistantCardActions,
   sanitizeAiAssistantParts,
   stripAiAssistantCardLines,
 } from './aiAssistantParts';
@@ -55,6 +56,8 @@ export const toAiAssistantServerMessage = (value: unknown): AiAssistantMessage |
   if (!isObject(value) || !text(value.id) || typeof value.content !== 'string') return null;
   if (value.role !== 'user' && value.role !== 'assistant') return null;
   const parts = value.role === 'assistant' ? sanitizeAiAssistantParts(value.parts) : undefined;
+  const actions =
+    value.role === 'assistant' ? sanitizeAiAssistantCardActions(value.actions) : undefined;
   return {
     id: value.id as string,
     serverId: value.id as string,
@@ -63,6 +66,7 @@ export const toAiAssistantServerMessage = (value: unknown): AiAssistantMessage |
     createdAt: isoOrNull(value.created_at) ?? new Date(0).toISOString(),
     status: 'sent',
     ...(parts ? { parts } : {}),
+    ...(actions ? { actions } : {}),
   };
 };
 
@@ -198,6 +202,10 @@ export const mergeAiAssistantServerMessages = (
       ...(mine.generationId ? { generationId: mine.generationId } : {}),
       ...(mine.quickReplies ? { quickReplies: mine.quickReplies } : {}),
       ...(mine.feedback ? { feedback: mine.feedback } : {}),
+      // The longer record wins: the server's, or this screen's if it is ahead.
+      ...((mine.actions?.length ?? 0) > (message.actions?.length ?? 0)
+        ? { actions: mine.actions }
+        : {}),
     };
   });
   const pending = local.filter(

@@ -6,9 +6,13 @@ import {
   describeAiAssistantCardDate,
   getAiAssistantCards,
   insertAiAssistantStreamedCard,
+  latestAiAssistantCardAction,
+  sanitizeAiAssistantCardActions,
   sanitizeAiAssistantPart,
   sanitizeAiAssistantParts,
   stripAiAssistantCardLines,
+  validateDailyMenuChoiceV1,
+  validateFoodSwapV1,
   validateMacroRingsV1,
   validateMealCardV1,
   validateNextWorkoutV1,
@@ -87,7 +91,82 @@ describe('card validators', () => {
       'exercise_list@1',
       'trend_chart@1',
       'memory_saved@1',
+      'food_swap@1',
+      'daily_menu_choice@1',
     ]);
+  });
+});
+
+const foodSwap = {
+  date: '2026-12-18',
+  menu_id: 12,
+  menu_item_id: 90,
+  meal_name: 'Desayuno',
+  recipe_title: null,
+  current: { food_id: 5, name: 'Avena', portion: '40 g' },
+  original_name: null,
+  options: [
+    { food_id: 6, name: 'Pan integral', portion: '1 rebanada', calories_kcal: 80 },
+    { food_id: 7, name: 'Tortilla de maíz', portion: '1 pieza', calories_kcal: null },
+  ],
+};
+
+const menuChoice = {
+  date: '2026-12-18',
+  current_menu_id: 12,
+  current_title: 'Definición A',
+  options: [
+    { menu_id: 12, title: 'Definición A', calories_kcal: 2100, meal_count: 5 },
+    { menu_id: 13, title: 'Definición B', calories_kcal: 2050, meal_count: null },
+  ],
+};
+
+describe('proposal card validators', () => {
+  it('accepts a food swap and a menu choice', () => {
+    expect(validateFoodSwapV1(foodSwap)).toEqual(foodSwap);
+    expect(validateDailyMenuChoiceV1(menuChoice)).toEqual(menuChoice);
+  });
+
+  it('rejects a swap without the ids the app needs to apply it', () => {
+    expect(validateFoodSwapV1({ ...foodSwap, menu_item_id: 0 })).toBeNull();
+    expect(validateFoodSwapV1({ ...foodSwap, current: { ...foodSwap.current, food_id: 'x' } })).toBeNull();
+    expect(validateFoodSwapV1({ ...foodSwap, options: [] })).toBeNull();
+    expect(validateFoodSwapV1({ ...foodSwap, options: [{ name: 'Pan' }] })).toBeNull();
+  });
+
+  it('rejects a menu choice with fewer than two menus', () => {
+    expect(validateDailyMenuChoiceV1({ ...menuChoice, options: [menuChoice.options[0]] })).toBeNull();
+    expect(validateDailyMenuChoiceV1({ ...menuChoice, date: 'hoy' })).toBeNull();
+  });
+});
+
+describe('card actions', () => {
+  const at = '2026-12-18T12:00:00.000Z';
+
+  it('keeps only well formed actions', () => {
+    expect(
+      sanitizeAiAssistantCardActions([
+        { card_id: 'ui_1', action: 'food_swap', status: 'applied', detail: { from: 'Avena', to: 'Pan' }, at },
+        { card_id: 'ui_1', action: 'pay', status: 'applied', detail: {}, at },
+        { card_id: 'ui_2', action: 'daily_menu_choice', status: 'maybe', detail: {}, at },
+        'basura',
+      ]),
+    ).toEqual([
+      { card_id: 'ui_1', action: 'food_swap', status: 'applied', detail: { from: 'Avena', to: 'Pan' }, at },
+    ]);
+    expect(sanitizeAiAssistantCardActions('nada')).toBeUndefined();
+    expect(sanitizeAiAssistantCardActions([])).toBeUndefined();
+  });
+
+  it('shows the last real change of each card, skipping failed tries', () => {
+    const actions = [
+      { card_id: 'ui_1', action: 'food_swap' as const, status: 'applied' as const, detail: { to: 'Pan' }, at },
+      { card_id: 'ui_2', action: 'daily_menu_choice' as const, status: 'applied' as const, detail: {}, at },
+      { card_id: 'ui_1', action: 'food_swap' as const, status: 'failed' as const, detail: {}, at },
+    ];
+    expect(latestAiAssistantCardAction(actions, 'ui_1')).toMatchObject({ status: 'applied', detail: { to: 'Pan' } });
+    expect(latestAiAssistantCardAction(actions, 'ui_3')).toBeNull();
+    expect(latestAiAssistantCardAction(undefined, 'ui_1')).toBeNull();
   });
 });
 

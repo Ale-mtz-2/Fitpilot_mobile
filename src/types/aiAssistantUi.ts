@@ -112,6 +112,49 @@ export type MemorySavedPropsV1 = {
   category: 'preference' | 'routine' | 'goal' | 'other';
 };
 
+export type FoodSwapOptionV1 = {
+  food_id: number;
+  name: string;
+  /** The portion that keeps the same equivalents, e.g. "1 taza" or "120 g". */
+  portion: string | null;
+  calories_kcal: number | null;
+};
+
+/**
+ * food_swap@1: equivalents for one food of the day's menu. Applied by the
+ * app with PUT /menus/:menu_id/items/:menu_item_id/client-swap after the
+ * client confirms.
+ */
+export type FoodSwapPropsV1 = {
+  date: string;
+  menu_id: number;
+  menu_item_id: number;
+  meal_name: string;
+  recipe_title: string | null;
+  current: { food_id: number; name: string; portion: string | null };
+  /** The plan's own food, when the client already swapped this one. */
+  original_name: string | null;
+  options: FoodSwapOptionV1[];
+};
+
+export type DailyMenuOptionV1 = {
+  menu_id: number;
+  title: string;
+  calories_kcal: number | null;
+  meal_count: number | null;
+};
+
+/**
+ * daily_menu_choice@1: the menus the professional left for a day. Applied by
+ * the app with PATCH /menus/daily/primary-selection after the client confirms.
+ */
+export type DailyMenuChoicePropsV1 = {
+  date: string;
+  current_menu_id: number | null;
+  current_title: string | null;
+  options: DailyMenuOptionV1[];
+};
+
 export type AiAssistantUiPropsByComponent = {
   macro_rings: { 1: MacroRingsPropsV1 };
   meal_card: { 1: MealCardPropsV1 };
@@ -119,6 +162,8 @@ export type AiAssistantUiPropsByComponent = {
   exercise_list: { 1: ExerciseListPropsV1 };
   trend_chart: { 1: TrendChartPropsV1 };
   memory_saved: { 1: MemorySavedPropsV1 };
+  food_swap: { 1: FoodSwapPropsV1 };
+  daily_menu_choice: { 1: DailyMenuChoicePropsV1 };
 };
 
 export type AiAssistantUiComponent = keyof AiAssistantUiPropsByComponent;

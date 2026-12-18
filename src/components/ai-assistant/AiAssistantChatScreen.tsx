@@ -262,8 +262,8 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
               ) : null}
               {!olderMessagesBefore ? (
                 <Text style={styles.disclaimer}>
-                  Información orientativa, no sustituye a tu profesional de salud. Por ahora el
-                  asistente responde dudas; no modifica tu plan.
+                  Información orientativa, no sustituye a tu profesional de salud. El asistente
+                  solo propone cambios; nada cambia en tu plan hasta que tú lo confirmas.
                 </Text>
               ) : null}
             </View>

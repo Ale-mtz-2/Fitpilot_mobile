@@ -17,6 +17,7 @@ import {
   listAiAssistantConversations,
   listAiAssistantMessages,
   loadCachedAiAssistantConversations,
+  recordAiAssistantAction,
   loadCachedAiAssistantMessages,
   saveCachedAiAssistantConversations,
   saveCachedAiAssistantMessages,
@@ -37,6 +38,7 @@ import {
   stripAiAssistantCardLines,
 } from '../utils/aiAssistantParts';
 import type {
+  AiAssistantCardAction,
   AiAssistantContextStatuses,
   AiAssistantConversation,
   AiAssistantFeedbackRating,
@@ -111,6 +113,14 @@ type AiAssistantState = {
   undoDelete: () => void;
   /** After a change elsewhere (shared, renamed): updates one row. */
   patchConversation: (conversationId: string, change: Partial<AiAssistantConversation>) => void;
+  /**
+   * Keeps what the client did with a proposal card on its message, so the
+   * card shows it later, and sends the record to the backend.
+   */
+  recordCardAction: (
+    messageId: string,
+    entry: Omit<AiAssistantCardAction, 'at'>,
+  ) => void;
 };
 
 const oneLine = (text: string, max: number) => {
@@ -708,6 +718,31 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
           ...state.conversations.slice(pending.index),
         ],
       }));
+    },
+
+    recordCardAction: (messageId, entry) => {
+      const { mode, activeConversationId, messages } = get();
+      const message = messages.find((item) => item.id === messageId);
+      if (!message) return;
+      const action: AiAssistantCardAction = { ...entry, at: new Date().toISOString() };
+      set((state) => ({
+        messages: state.messages.map((item) =>
+          item.id === messageId
+            ? { ...item, actions: [...(item.actions ?? []), action].slice(-20) }
+            : item,
+        ),
+      }));
+      persist();
+      void recordAiAssistantAction({
+        action: entry.action,
+        status: entry.status,
+        cardId: entry.card_id,
+        conversationId: mode === 'server' ? activeConversationId : null,
+        messageId: message.serverId ?? null,
+        detail: entry.detail,
+      }).catch(() => {
+        // The change itself went through; only the record is missing.
+      });
     },
 
     patchConversation: (conversationId, change) => {
