@@ -159,6 +159,8 @@ export const streamAiAssistantReply = async (
     const decoder = new TextDecoder();
     const reader = response.body.getReader();
     const result: { reply: AiAssistantReply | null } = { reply: null };
+    // Set once the server has sent its last event (done or error) or ended the body.
+    let finished = false;
 
     const handle = (events: ServerSentEvent[]) => {
       for (const event of events) {
@@ -170,27 +172,43 @@ export const streamAiAssistantReply = async (
             handlers.onDelta(data.text);
           }
         } else if (event.event === 'done') {
+          finished = true;
           if (typeof data.reply === 'string') {
             result.reply = data as unknown as AiAssistantReply;
           }
         } else if (event.event === 'error') {
+          finished = true;
           throw createHttpApiError(typeof data.status === 'number' ? data.status : 503, data);
         }
       }
     };
 
     try {
-      while (!result.reply) {
+      while (!finished) {
         resetIdleTimer();
         const { done, value } = await transport(() => reader.read());
         if (done) {
+          finished = true;
           handle(parser.flush());
           break;
         }
         handle(parser.push(decoder.decode(value, { stream: true })));
       }
     } finally {
-      reader.cancel().catch(() => undefined);
+      if (finished) {
+        // The server ends the body right after its last event, and expo/fetch
+        // closes the stream when the native request completes. Cancelling
+        // here races that close, which then throws "The stream is not in a
+        // state that permits close" (expo 54): only let the reader go.
+        try {
+          reader.releaseLock();
+        } catch {
+          // Nothing to release.
+        }
+      } else {
+        // Early exit (abort, timeout, broken connection): stop the download.
+        reader.cancel().catch(() => undefined);
+      }
     }
 
     if (!result.reply) {

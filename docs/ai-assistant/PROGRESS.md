@@ -186,3 +186,58 @@ la primera fila de la pestaña Chat, separada del equipo humano.
 - Interruptor remoto: ocultar la sección «Asistente» de Chat si `GET /ai-assistant/status` dice
   que no está disponible.
 - Fase 2: pasar la pregunta al profesional y accesos desde Dieta y Entreno.
+
+## 2026-12-17 · Prueba en simulador con el stack local y correcciones
+
+Stack local: app en el simulador (iPhone 18 Pro) contra los dos backends en `localhost` y
+la base `fitpilot_dev`, con una cuenta de cliente real iniciada por el usuario.
+
+### Probado
+
+- Funciona: tarjeta en Inicio, pantalla vacía con sugerencias, streaming con efecto de
+  escritura, teclado, historial que sobrevive a relanzar la app, borrar conversación con
+  confirmación, personalización con el perfil (objetivos, alergias) y, sin menú hoy, el
+  asistente lo dice en vez de inventarlo.
+- Fallos encontrados:
+  1. **Contexto de entrenamiento.** Se armaba con 7 días desde `initial_focused_date_key`
+     (hoy) y una línea de adherencia sin periodo. La cuenta probada va atrasada: su plan
+     acaba en octubre y la app dice «Te espera Pecho-triceps · Atrasada 10 oct». Al modelo
+     le llegaban 7 días vacíos: inventó una semana de lunes a viernes, «descansa hoy y
+     mañana», y atribuyó a «la semana pasada» las 5 sesiones atrasadas, que eran del total.
+  2. **Aviso `The stream is not in a state that permits close`** en cada respuesta con
+     streaming. La app cancelaba el lector al recibir `done`; el servidor cierra justo
+     después, y en expo 54 `didComplete` llama `controller.close()` sin mirar si el stream ya
+     se canceló.
+  3. **Calidad de las respuestas** (sin corregir): betabel como fuente de vitamina A, «vital
+     para la síntesis proteica», personalización forzada. Va con el pendiente de la guía
+     1.4.1 de Apple.
+  4. **Cuota de Workers AI agotada** (429, `kind=quota`) después de 15 respuestas registradas
+     en el backend local (~16k tokens de entrada y ~1.7k de salida: ~150 neuronas según la
+     tabla del README). Lo demás del día vino de otro uso de la cuenta, o la tabla está mal:
+     revisar el panel de Workers AI antes de fiarse de la estimación de capacidad.
+
+### Corregido
+
+- **Backend** (`ai-assistant.context.ts`): `summarizeTraining(bootstrap, today)` usa la fecha
+  local del cliente y la misma cola que la app (la primera sesión no completada, en orden de
+  calendario). Da la siguiente sesión con su fecha original y días de retraso, las 4
+  siguientes, el progreso del programa y del microciclo, el atraso total desde el inicio, la
+  última sesión completada, el calendario del plan de lunes a domingo (una línea si la semana
+  no tiene nada) y lo que entrenó esta semana. Todas las fechas llevan el día de la semana,
+  también «Fecha de hoy». Nueva sección del prompt: «Cómo leer su entrenamiento».
+- **App** (`src/services/aiAssistant.ts`): tras el último evento (`done` o `error`) se suelta
+  el lector en vez de cancelarlo; `cancel()` queda para salidas tempranas (abort, timeout,
+  conexión rota).
+- **App**: la sugerencia «¿Para qué sirve la vitamina A?» pasa a «¿Qué pido si hoy como fuera
+  de casa?». No se eligió una de intercambios porque la app ya los tiene en la dieta.
+
+### Verificado
+
+- Backend: `eslint` y `tsc` limpios en `src/ai-assistant`; salida de `summarizeTraining`
+  revisada con datos equivalentes a la cuenta probada. `ai-assistant.context.spec.ts`
+  actualizado, sin ejecutar (regla del repo).
+- App: `tsc`, `eslint` y `npm test` (146 de Vitest y 17 de `node --test`).
+- Simulador: tras recargar, una respuesta que terminó en `error` (la cuota) no mostró el
+  aviso y Metro no registró ningún «permits close»; antes había uno por respuesta (6).
+- Pendiente para cuando se reinicie la cuota (00:00 UTC): la respuesta real del modelo con
+  el nuevo contexto de entrenamiento y una respuesta `done` completa sin aviso.

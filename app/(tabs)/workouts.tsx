@@ -58,6 +58,8 @@ import {
 import { WorkoutAnalyticsLineTrendChart } from '../../src/components/workout-analytics/WorkoutAnalyticsLineTrendChart';
 import { WorkoutAnalyticsPillSelector } from '../../src/components/workout-analytics/WorkoutAnalyticsPillSelector';
 import { WorkoutAnalyticsSnapshotCard } from '../../src/components/workout-analytics/WorkoutAnalyticsSnapshotCard';
+import { TechniqueVideosPanel } from '../../src/components/progress-media/TechniqueVideosPanel';
+import { PROGRESS_MEDIA_ENABLED } from '../../src/utils/progressMediaFeature';
 import { spacing } from '../../src/constants/colors';
 import { useAuthStore } from '../../src/store/authStore';
 import { useWorkoutStore } from '../../src/store/workoutStore';
@@ -123,7 +125,7 @@ import {
   type WorkoutAnalyticsContextItem,
 } from '../../src/utils/workoutAnalyticsContext';
 
-type WorkoutAnalyticsTab = 'overview' | 'exercises' | 'history';
+type WorkoutAnalyticsTab = 'overview' | 'exercises' | 'history' | 'technique';
 type ExerciseSortOption = 'recent' | 'progress' | 'frequency';
 
 type HistorySection = {
@@ -160,6 +162,8 @@ const TAB_OPTIONS: readonly AuroraSegmentOption<WorkoutAnalyticsTab>[] = [
   { key: 'overview', label: 'Resumen' },
   { key: 'exercises', label: 'Ejercicios' },
   { key: 'history', label: 'Historial' },
+  // Videos de técnica: se envían desde la serie y los revisa el entrenador.
+  ...(PROGRESS_MEDIA_ENABLED ? [{ key: 'technique' as const, label: 'Técnica' }] : []),
 ];
 
 const EXERCISE_SORT_OPTIONS: readonly AuroraSegmentOption<ExerciseSortOption>[] = [
@@ -524,6 +528,7 @@ export default function WorkoutsScreen() {
   const modulesRequestId = useRef(0);
   const historyRequestId = useRef(0);
   const [activeTab, setActiveTab] = useState<WorkoutAnalyticsTab>('overview');
+  const [techniqueReloadKey, setTechniqueReloadKey] = useState(0);
   const [exerciseSort, setExerciseSort] = useState<ExerciseSortOption>('recent');
   const [exerciseSearchQuery, setExerciseSearchQuery] = useState('');
   const [historyStatus, setHistoryStatus] = useState<WorkoutAnalyticsHistoryStatusFilter>('all');
@@ -1310,34 +1315,36 @@ export default function WorkoutsScreen() {
           />
         </Animated.View>
 
-        <Animated.View entering={getEntryAnimation(100)} style={styles.filters}>
-          <ProgressFilters
-            range={range}
-            scope={analyticsScopeKind}
-            scopeLabel={modules?.context.scope_label}
-            programName={modules?.program_scope?.macrocycle_name ?? programName}
-            onRangeChange={setRange}
-            onScopeChange={handleScopeChange}
-          />
-          {historicalContextNavigator}
-          {analyticsScopeKind === 'range' && selectedRepBucket ? (
-            <RepRangeFilterNotice
-              color={getRepRangeColor(aurora, selectedRepBucket.index)}
-              before="Filtrando por series de "
-              emphasis={`${selectedRepBucket.label} reps`}
-              onClear={() => setSelectedRepBucketId(null)}
+        {activeTab !== 'technique' ? (
+          <Animated.View entering={getEntryAnimation(100)} style={styles.filters}>
+            <ProgressFilters
+              range={range}
+              scope={analyticsScopeKind}
+              scopeLabel={modules?.context.scope_label}
+              programName={modules?.program_scope?.macrocycle_name ?? programName}
+              onRangeChange={setRange}
+              onScopeChange={handleScopeChange}
             />
-          ) : null}
-          {error && modules ? (
-            <NoticeBanner
-              tone="amber"
-              icon="alert-circle-outline"
-              message="No pudimos actualizar tu progreso."
-              actionLabel="Reintentar"
-              onActionPress={() => void loadModules()}
-            />
-          ) : null}
-        </Animated.View>
+            {historicalContextNavigator}
+            {analyticsScopeKind === 'range' && selectedRepBucket ? (
+              <RepRangeFilterNotice
+                color={getRepRangeColor(aurora, selectedRepBucket.index)}
+                before="Filtrando por series de "
+                emphasis={`${selectedRepBucket.label} reps`}
+                onClear={() => setSelectedRepBucketId(null)}
+              />
+            ) : null}
+            {error && modules ? (
+              <NoticeBanner
+                tone="amber"
+                icon="alert-circle-outline"
+                message="No pudimos actualizar tu progreso."
+                actionLabel="Reintentar"
+                onActionPress={() => void loadModules()}
+              />
+            ) : null}
+          </Animated.View>
+        ) : null}
 
         {activeTab === 'overview' ? (
           <Animated.View style={modulesDimStyle}>
@@ -1774,6 +1781,32 @@ export default function WorkoutsScreen() {
                     onPress={() => void loadHistoryPage({ skip: historyPage?.items.length ?? 0 })}
                   />
                 ) : null}
+              </View>
+            }
+          />
+        ) : null}
+
+        {activeTab === 'technique' ? (
+          <FlatList
+            data={[]}
+            renderItem={null}
+            style={styles.list}
+            contentContainerStyle={{ paddingBottom: contentInsetBottom + spacing.lg }}
+            ListHeaderComponent={pageHeader}
+            showsVerticalScrollIndicator={false}
+            onScroll={handleScroll}
+            scrollEventThrottle={tabBarScroll.scrollEventThrottle}
+            refreshControl={
+              <RefreshControl
+                refreshing={false}
+                onRefresh={() => setTechniqueReloadKey((key) => key + 1)}
+                tintColor={aurora.tones.blue.tone}
+                progressViewOffset={insets.top}
+              />
+            }
+            ListFooterComponent={
+              <View style={[shell, styles.block]}>
+                <TechniqueVideosPanel reloadKey={techniqueReloadKey} />
               </View>
             }
           />

@@ -12,6 +12,7 @@ import { AppToast, ErrorBoundary, OfflineBanner, StartupBrandIntro } from '../sr
 import { buildNavigationTheme, useAppTheme, useThemedStyles } from '../src/theme';
 import { auroraFontFiles } from '../src/theme/aurora';
 import { useConnectivityMonitor } from '../src/hooks/useConnectivityMonitor';
+import { useProgressMediaUploadRunner } from '../src/hooks/useProgressMediaUploadRunner';
 import { useSystemNavigationBarTheme } from '../src/hooks/useSystemNavigationBarTheme';
 import { useNotificationListeners } from '../src/services/notificationListeners';
 
@@ -34,6 +35,7 @@ export default function RootLayout() {
 
   useNotificationListeners();
   useConnectivityMonitor();
+  useProgressMediaUploadRunner();
   useSystemNavigationBarTheme(theme, isReady && !showStartupIntro);
 
   useEffect(() => {
@@ -158,6 +160,13 @@ export default function RootLayout() {
                 headerShown: false,
                 presentation: 'card',
                 animation: 'slide_from_bottom',
+              }}
+            />
+            <Stack.Screen
+              name="progress"
+              options={{
+                headerShown: false,
+                animation: 'slide_from_right',
               }}
             />
             <Stack.Screen
