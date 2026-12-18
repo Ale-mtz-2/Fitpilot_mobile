@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createServerSentEventParser } from './serverSentEvents';
-import { TYPEWRITER_MIN_CHARS_PER_SECOND, advanceTypewriter } from './typewriter';
+import {
+  TYPEWRITER_MAX_CHARS_PER_SECOND,
+  TYPEWRITER_MIN_CHARS_PER_SECOND,
+  advanceTypewriter,
+} from './typewriter';
 
 describe('createServerSentEventParser', () => {
   it('returns events whose lines arrive cut in two', () => {
@@ -40,17 +44,23 @@ describe('advanceTypewriter', () => {
   });
 
   it('speeds up when a lot of text is waiting', () => {
-    expect(advanceTypewriter(0, 600, 16)).toBeGreaterThan(advanceTypewriter(0, 20, 16));
+    expect(advanceTypewriter(0, 150, 16)).toBeGreaterThan(advanceTypewriter(0, 20, 16));
   });
 
-  it('shows a whole answer in a few seconds of frames', () => {
+  it('never reveals faster than the maximum speed', () => {
+    const shown = advanceTypewriter(0, 5000, 16);
+    expect(shown).toBeCloseTo((TYPEWRITER_MAX_CHARS_PER_SECOND * 16) / 1000);
+  });
+
+  it('types a whole answer that arrives at once at a readable pace', () => {
     let shown = 0;
     let frames = 0;
-    while (Math.floor(shown) < 800 && frames < 1000) {
-      shown = advanceTypewriter(shown, 800, 16);
+    while (Math.floor(shown) < 900 && frames < 2000) {
+      shown = advanceTypewriter(shown, 900, 16);
       frames += 1;
     }
-    expect(frames * 16).toBeLessThan(4000);
+    expect(frames * 16).toBeGreaterThan(4500);
+    expect(frames * 16).toBeLessThan(7000);
   });
 
   it('never goes past the text or backwards', () => {
