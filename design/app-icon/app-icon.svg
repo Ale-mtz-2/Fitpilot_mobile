@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>FitPilot — App Icon (premium)</title>
+  <!-- Fuente en código del icono. El PNG final se exporta del maestro de Illustrator (FitPilot-AppIcon.ai), que reproduce esta composición con efectos nativos. -->
+  <defs>
+    <!-- Geometría original del logo (assets/logo-mark.svg), sin cambios -->
+    <path id="wing" d="m353.3 317.15 129 64.2c9.22 5.82 12.63 17.52 13.5 31.8-4.04-11.79-12.3-17.7-32.1-26.85l-119.85-57.15c5.7 26.55 19.69 45.45 43.35 62.1 7.35 6.9 53.65 24.87 88.05 37.95 10 4.86 15.73 14.37 16.95 28.8-2.25-5.7-13.96-12.47-29.25-17.55-33.97-11.98-59.92-22.98-73.35-30.15 8.47 30.77 30.46 50.930 66.15 60.3 33.95 7.85 45.4 27.78 42.88 55.2l45.52-99c9.9-35.5 1.19-61.96-29.76-77.6L308.59 246.8c4.37 30.32 15.2 51.28 44.7 70.35Z"/>
+    <path id="p" d="M710.3 413.9c-.22-30.36-18.45-49.05-49.5-51.6H550.85c10.88 15.67 13.5 34.65 9.9 58.2 9.19-5.08 27.6-5.61 50.76-4.4l7.44-27.74c.79-3.18 3.16-4.79 6.91-5.06h6.83c6.15 1.28 6.83 6 5.92 10.05l-16.71 64.26c-1.82 6.84-4.28 9.6-9.69 10.74h-4.5c-2.73-.62-5.14-1.49-6.38-3.43-1.17-1.83-1.27-4.64-.78-7.920l6.16-23H574.7c-8.1.9-13.57 4.43-18.6 8.55-6.18 5.49-10.99 12.4-14.2 20.95l-37.1 80.9h48.6l25.24-52.93.67-1.37h63.19c40.05-3.49 69.5-40.69 67.8-76.2Zm-67.35 44.7h-6.9c-4-.48-5.61-3.1-4.21-8.4l12.86-48.16c.3-3.04 2.23-3.93 4.85-3.94h7.5c3.16 1.11 3.89 2.9 3.5 6.37l-13.26 49.67c-.51 2.81-2.1 4.09-4.34 4.46Zm30.64-35.16-4.09 17.31c-.59 2.67-1.84 3.71-3.47 3.79h-4.33c-2.58-.12-4.21-1.46-3.2-6.13l4.28-16.37c.61-3.2 2.12-4.51 4.32-4.38l2.55.1c3.57.6 4.81 2.54 3.940 5.67Z"/>
+    <!-- Silueta de la P sin los huecos: detrás de la P hace que la mancuerna se vea blanca, como en el icono actual -->
+    <path id="pSolid" d="M710.3 413.9c-.22-30.36-18.45-49.05-49.5-51.6H550.85c10.88 15.67 13.5 34.65 9.9 58.2L556.1 442.55c-6.18 5.49-10.99 12.4-14.2 20.95l-37.1 80.9h48.6l25.24-52.93.67-1.37h63.19c40.05-3.49 69.5-40.69 67.8-76.2Z"/>
+    <circle id="dot" cx="551.23" cy="326.53" r="22.67"/>
+
+    <clipPath id="clipWing"><use xlink:href="#wing"/></clipPath>
+    <clipPath id="clipP"><use xlink:href="#p"/></clipPath>
+    <clipPath id="clipPSolid"><use xlink:href="#pSolid"/></clipPath>
+    <clipPath id="clipDot"><use xlink:href="#dot"/></clipPath>
+
+    <!-- Fondo (paleta Aurora: src/theme/aurora.ts) -->
+    <linearGradient id="bgBase" x1="180" y1="0" x2="844" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3b7cf4"/>
+      <stop offset="0.48" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#13284a"/>
+    </linearGradient>
+    <radialGradient id="bgLight" cx="430" cy="290" r="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a8c8ff" stop-opacity="0.36"/>
+      <stop offset="0.55" stop-color="#6b98f5" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#6b98f5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bgIndigo" cx="170" cy="900" r="580" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f46e5" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#4f46e5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bgCyan" cx="790" cy="450" r="430" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bgViolet" cx="930" cy="70" r="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="512" cy="470" r="790" gradientUnits="userSpaceOnUse">
+      <stop offset="0.5" stop-color="#0a1630" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0a1630" stop-opacity="0.5"/>
+    </radialGradient>
+    <linearGradient id="bgSheen" x1="0" y1="0" x2="0" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.09"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Materiales del logo (espacio del logo) -->
+    <linearGradient id="wingFill" x1="330" y1="250" x2="540" y2="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a4c8c"/>
+      <stop offset="0.45" stop-color="#1b356b"/>
+      <stop offset="1" stop-color="#112452"/>
+    </linearGradient>
+    <linearGradient id="wingRim" x1="0" y1="250" x2="0" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9cc0f2" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#9cc0f2" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="pFill" x1="640" y1="360" x2="560" y2="546" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c2e6fc"/>
+      <stop offset="0.5" stop-color="#89c6f1"/>
+      <stop offset="1" stop-color="#4f97db"/>
+    </linearGradient>
+    <linearGradient id="pRim" x1="500" y1="0" x2="640" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="pearl" x1="0" y1="380" x2="0" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e3edf8"/>
+    </linearGradient>
+    <radialGradient id="dotFill" cx="543" cy="317" r="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e6f5ff"/>
+      <stop offset="0.5" stop-color="#a2d4f4"/>
+      <stop offset="1" stop-color="#5aa1dc"/>
+    </radialGradient>
+
+    <filter id="softShadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+    <filter id="contactShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur stdDeviation="3.2"/>
+    </filter>
+    <filter id="innerShade" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="1.8"/>
+    </filter>
+  </defs>
+
+  <!-- Fondo -->
+  <rect width="1024" height="1024" fill="url(#bgBase)"/>
+  <rect width="1024" height="1024" fill="url(#bgLight)"/>
+  <rect width="1024" height="1024" fill="url(#bgIndigo)"/>
+  <rect width="1024" height="1024" fill="url(#bgCyan)"/>
+  <rect width="1024" height="1024" fill="url(#bgViolet)"/>
+  <rect width="1024" height="1024" fill="url(#vignette)"/>
+  <rect width="1024" height="1024" fill="url(#bgSheen)"/>
+
+  <g id="mark" transform="matrix(1.76 0 0 1.76 -399.63 -202.26)">
+    <!-- Sombras -->
+    <g fill="#071433" opacity="0.52" filter="url(#softShadow)" transform="translate(5 12)">
+      <use xlink:href="#wing"/><use xlink:href="#pSolid"/><use xlink:href="#dot"/>
+    </g>
+    <g fill="#071433" opacity="0.45" filter="url(#contactShadow)" transform="translate(1.5 3.5)">
+      <use xlink:href="#wing"/><use xlink:href="#pSolid"/><use xlink:href="#dot"/>
+    </g>
+
+    <!-- Ala: bisel claro arriba-izquierda, cuerpo marino -->
+    <g clip-path="url(#clipWing)">
+      <use xlink:href="#wing" fill="#8db3f5"/>
+      <use xlink:href="#wing" fill="url(#wingFill)" transform="translate(0.9 2.2)"/>
+    </g>
+
+    <!-- Mancuerna (blanca) -->
+    <use xlink:href="#pSolid" fill="url(#pearl)"/>
+    <g clip-path="url(#clipPSolid)">
+      <use xlink:href="#p" fill="#123a78" opacity="0.38" filter="url(#innerShade)" transform="translate(1.2 1.8)"/>
+    </g>
+
+    <!-- P: bisel blanco arriba-izquierda, sombra interior abajo-derecha -->
+    <g clip-path="url(#clipP)">
+      <use xlink:href="#p" fill="#ffffff"/>
+      <use xlink:href="#p" fill="url(#pFill)" transform="translate(1.1 2.0)"/>
+    </g>
+
+    <!-- Punto -->
+    <g clip-path="url(#clipDot)">
+      <use xlink:href="#dot" fill="#ffffff"/>
+      <use xlink:href="#dot" fill="url(#dotFill)" transform="translate(0.8 1.6)"/>
+    </g>
+  </g>
+</svg>

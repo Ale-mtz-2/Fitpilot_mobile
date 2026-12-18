@@ -100,6 +100,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       fallbackToCacheTimeout: 0,
     },
     ios: {
+      // iOS 26 (Liquid Glass) usa el icono por capas de Icon Composer. En el proyecto nativo
+      // (ios/FitPilot) conviven AppIcon.icon y Images.xcassets/AppIcon.appiconset con las
+      // variantes de iOS 18 (assets/AppIcon.png, AppIcon-dark.png, AppIcon-tinted.png).
+      // Fuentes del diseño: design/app-icon.
+      icon: './design/app-icon/AppIcon.icon',
       supportsTablet: false,
       bundleIdentifier: 'com.fitpilot.mobile',
       infoPlist: {
@@ -119,7 +124,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     android: {
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
-        backgroundColor: '#3b82f6',
+        backgroundImage: './assets/adaptive-icon-background.png',
+        monochromeImage: './assets/adaptive-icon-monochrome.png',
+        backgroundColor: '#2563eb',
       },
       package: 'com.fitpilot.mobile',
       googleServicesFile,
