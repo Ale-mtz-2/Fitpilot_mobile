@@ -8,6 +8,7 @@ import {
   stripAiAssistantCardLines,
 } from '../../utils/aiAssistantParts';
 import { AiAssistantMessageParts } from './AiAssistantMessageParts';
+import { AiAssistantTypingDots } from './AiAssistantTypingDots';
 import { useTypewriter } from './useTypewriter';
 
 type Props = {
@@ -52,16 +53,21 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
             message.status === 'failed' ? styles.bubbleFailed : null,
           ]}
         >
-          <Text
-            selectable
-            onPress={typing ? skip : undefined}
-            style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
-            accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
-            accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
-          >
-            {visibleText}
-            {typing ? <Text style={styles.cursor}> ▍</Text> : null}
-          </Text>
+          {typing && !visibleText ? (
+            // The answer has started but no words have arrived yet.
+            <AiAssistantTypingDots />
+          ) : (
+            <Text
+              selectable
+              onPress={typing ? skip : undefined}
+              style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
+              accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
+              accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
+            >
+              {visibleText}
+              {typing ? <Text style={styles.cursor}> ▍</Text> : null}
+            </Text>
+          )}
         </View>
       </View>
     );
@@ -85,13 +91,9 @@ AiAssistantBubble.displayName = 'AiAssistantBubble';
 export const AiAssistantTypingBubble: React.FC = () => {
   const styles = useThemedStyles(createStyles);
   return (
-    <View
-      style={[styles.row, styles.rowAssistant]}
-      accessibilityLiveRegion="polite"
-      accessibilityLabel="El asistente está escribiendo"
-    >
+    <View style={[styles.row, styles.rowAssistant]} accessibilityLiveRegion="polite">
       <View style={[styles.bubble, styles.bubbleAssistant]}>
-        <Text style={[styles.text, styles.textAssistant, styles.typing]}>Escribiendo…</Text>
+        <AiAssistantTypingDots />
       </View>
     </View>
   );
@@ -123,7 +125,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     text: { ...auroraFont('medium'), fontSize: 15, lineHeight: 22 },
     textUser: { color: aurora.onTone },
     textAssistant: { color: aurora.text },
-    typing: { color: aurora.muted },
     cursor: { color: aurora.muted },
   });
 };
