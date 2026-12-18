@@ -4,17 +4,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import { AI_ASSISTANT_MAX_MESSAGE_LENGTH } from '../../utils/aiAssistant';
+import { useChatComposerBarStyle } from '../chat-kit';
 
 type Props = {
   disabled: boolean;
   onSend: (text: string) => void;
+  /** Space under the bar: the home indicator while the keyboard is closed. */
+  bottomPadding: number;
 };
 
-export const AiAssistantComposer: React.FC<Props> = ({ disabled, onSend }) => {
+/** The same glass bar as the care team chat, with text and send only. */
+export const AiAssistantComposer: React.FC<Props> = ({ disabled, onSend, bottomPadding }) => {
   const [text, setText] = useState('');
   const styles = useThemedStyles(createStyles);
   const { theme } = useAppTheme();
   const aurora = getAuroraTokens(theme.isDark);
+  const barStyle = useChatComposerBarStyle();
   const canSend = !disabled && text.trim().length > 0;
 
   const submit = () => {
@@ -24,12 +29,12 @@ export const AiAssistantComposer: React.FC<Props> = ({ disabled, onSend }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[barStyle, { paddingBottom: bottomPadding }]}>
       <TextInput
         style={styles.input}
         value={text}
         onChangeText={setText}
-        placeholder="Pregúntame sobre tu dieta o entrenamiento"
+        placeholder="Pregunta sobre tu dieta o entreno"
         placeholderTextColor={aurora.faint}
         multiline
         maxLength={AI_ASSISTANT_MAX_MESSAGE_LENGTH}
@@ -57,14 +62,6 @@ export const AiAssistantComposer: React.FC<Props> = ({ disabled, onSend }) => {
 const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
   const aurora = getAuroraTokens(theme.isDark);
   return StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      gap: 10,
-      paddingHorizontal: 16,
-      paddingTop: 10,
-      paddingBottom: 10,
-    },
     input: {
       ...auroraFont('medium'),
       flex: 1,

@@ -14,7 +14,17 @@ import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AuroraBackdrop } from '../aurora';
-import { AiAssistantBubble, AiAssistantTypingBubble } from './AiAssistantBubble';
+import {
+  ChatAvatar,
+  ChatDateChip,
+  ChatEmptyState,
+  ChatHeader,
+  ChatHeaderButton,
+  ChatSuggestionChip,
+  ChatTypingBubble,
+  useChatComposerBottomPadding,
+} from '../chat-kit';
+import { AiAssistantBubble } from './AiAssistantBubble';
 import { AiAssistantAnswerActions } from './AiAssistantAnswerActions';
 import { AiAssistantComposer } from './AiAssistantComposer';
 import { useAuthStore } from '../../store/authStore';
@@ -23,6 +33,7 @@ import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import { AI_ASSISTANT_SUGGESTIONS, describeUnavailableContext } from '../../utils/aiAssistant';
 import { AI_ASSISTANT_UNTITLED } from '../../utils/aiAssistantConversations';
+import { endsReceivedGroup, formatChatDateLabel, startsChatDay } from '../../utils/chatKit';
 import type { AiAssistantMessage } from '../../types/aiAssistant';
 
 type Props = {
@@ -66,6 +77,7 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
       : null,
   );
   const isServer = conversationId !== undefined;
+  const composerBottomPadding = useChatComposerBottomPadding();
 
   const listRef = useRef<FlatList<AiAssistantMessage>>(null);
 
@@ -153,55 +165,44 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
   const lastMessageId = messages[messages.length - 1]?.id;
 
   const handleQuickReply = useCallback((text: string) => void send(text), [send]);
+  const handleRetry = useCallback(() => void retry(), [retry]);
   const handleRate = useCallback(
     (messageId: string, rating: 'positive' | 'negative') => void rate(messageId, rating),
     [rate],
   );
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AuroraBackdrop width={400} height={360} palette="profile" />
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Volver"
-          hitSlop={8}
-          style={styles.headerButton}
-        >
-          <Ionicons name="chevron-back" size={22} color={aurora.text} />
-        </Pressable>
-        <View style={styles.headerTitleBlock}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {isServer ? (conversation?.title ?? AI_ASSISTANT_UNTITLED) : 'Asistente FitPilot'}
-          </Text>
-          <Text style={styles.headerSubtitle}>
-            {isServer ? 'Asistente FitPilot' : 'Conoce tu dieta y tu entrenamiento'}
-          </Text>
-        </View>
-        {isServer ? (
-          <Pressable
-            onPress={handleMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Opciones de la conversación"
-            hitSlop={8}
-            style={styles.headerButton}
-          >
-            <Ionicons name="ellipsis-horizontal" size={20} color={aurora.text} />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={handleClear}
-            disabled={messages.length === 0}
-            accessibilityRole="button"
-            accessibilityLabel="Borrar conversación"
-            hitSlop={8}
-            style={[styles.headerButton, messages.length === 0 ? styles.headerButtonDisabled : null]}
-          >
-            <Ionicons name="trash-outline" size={20} color={aurora.text} />
-          </Pressable>
-        )}
-      </View>
+      <ChatHeader
+        onBack={() => router.back()}
+        avatar={<ChatAvatar identity="copilot" size={40} />}
+        title={isServer ? (conversation?.title ?? AI_ASSISTANT_UNTITLED) : 'Asistente FitPilot'}
+        subtitle={isServer ? 'Asistente FitPilot' : 'Conoce tu dieta y tu entrenamiento'}
+        showAiBadge
+        right={
+          isServer ? (
+            <ChatHeaderButton
+              icon="ellipsis-horizontal"
+              label="Opciones de la conversación"
+              onPress={handleMenu}
+            />
+          ) : (
+            <ChatHeaderButton
+              icon="trash-outline"
+              label="Borrar conversación"
+              onPress={handleClear}
+              disabled={messages.length === 0}
+            />
+          )
+        }
+      />
+      {/* The AI notice lives in one place, above the chat, not in every answer. */}
+      <Text style={styles.disclaimer}>
+        {conversation?.shared
+          ? 'Respuestas con IA, orientativas. Nada cambia en tu plan hasta que lo confirmas.'
+          : 'Respuestas con IA, orientativas. Tu equipo no ve este chat y nada cambia en tu plan hasta que lo confirmas.'}
+      </Text>
       {isServer && conversation?.shared ? (
         <Pressable
           onPress={() => router.push('/ai-assistant/shares')}
@@ -224,23 +225,30 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
           data={messages}
           keyExtractor={(item) => item.id}
           extraData={`${animatedMessageId}|${streamingMessageId}|${isSending}|${lastMessageId}`}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <View>
+              {startsChatDay(messages, index, (message) => message.createdAt) ? (
+                <ChatDateChip label={formatChatDateLabel(item.createdAt)} />
+              ) : null}
               <AiAssistantBubble
                 message={item}
                 animate={item.id === animatedMessageId}
                 streaming={item.id === streamingMessageId}
                 onAnimationEnd={finishAnimation}
+                showAvatar={endsReceivedGroup(messages, index, (message) => message.role === 'assistant')}
+                // Only the last question can be sent again.
+                onRetry={item.id === lastMessageId ? handleRetry : undefined}
+                retryDisabled={isSending}
+                onRate={handleRate}
               />
               {item.role === 'assistant' &&
+              item.id === lastMessageId &&
               item.id !== streamingMessageId &&
               item.id !== animatedMessageId ? (
                 <AiAssistantAnswerActions
                   message={item}
-                  showQuickReplies={item.id === lastMessageId}
                   disabled={isSending || !isHydrated}
                   onQuickReply={handleQuickReply}
-                  onRate={handleRate}
                 />
               ) : null}
             </View>
@@ -256,55 +264,42 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
           }}
           scrollEventThrottle={200}
           ListHeaderComponent={
-            <View>
-              {isLoadingMessages ? (
-                <ActivityIndicator style={styles.loader} color={aurora.muted} />
-              ) : null}
-              {!olderMessagesBefore ? (
-                <Text style={styles.disclaimer}>
-                  Información orientativa, no sustituye a tu profesional de salud. El asistente
-                  solo propone cambios; nada cambia en tu plan hasta que tú lo confirmas.
-                </Text>
-              ) : null}
-            </View>
+            isLoadingMessages ? (
+              <ActivityIndicator style={styles.loader} color={aurora.muted} />
+            ) : null
           }
           ListEmptyComponent={
             isEmpty ? (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>¿En qué te ayudo hoy?</Text>
-                <View style={styles.suggestions}>
-                  {AI_ASSISTANT_SUGGESTIONS.map((suggestion) => (
-                    <Pressable
-                      key={suggestion}
-                      onPress={() => void send(suggestion)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.suggestion,
-                        pressed ? styles.suggestionPressed : null,
-                      ]}
-                    >
-                      <Text style={styles.suggestionText}>{suggestion}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
+              <ChatEmptyState
+                avatar={<ChatAvatar identity="copilot" size={56} />}
+                title="¿En qué te ayudo hoy?"
+                copy="Conozco tu dieta y tu entrenamiento. Tu equipo no ve este chat."
+              >
+                {AI_ASSISTANT_SUGGESTIONS.map((suggestion) => (
+                  <ChatSuggestionChip
+                    key={suggestion}
+                    identity="copilot"
+                    label={suggestion}
+                    onPress={() => void send(suggestion)}
+                    disabled={isSending || !isHydrated}
+                  />
+                ))}
+              </ChatEmptyState>
             ) : null
           }
           ListFooterComponent={
             <View>
-              {isSending && !streamingMessageId ? <AiAssistantTypingBubble /> : null}
+              {isSending && !streamingMessageId ? (
+                <ChatTypingBubble
+                  identity="copilot"
+                  avatar={<ChatAvatar identity="copilot" size={26} />}
+                  label="El asistente está escribiendo"
+                />
+              ) : null}
               {errorMessage ? (
-                <View style={styles.errorBox} accessibilityLiveRegion="polite">
-                  <Text style={styles.errorText}>{errorMessage}</Text>
-                  <Pressable
-                    onPress={() => void retry()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Reintentar"
-                    style={styles.retryButton}
-                  >
-                    <Text style={styles.retryText}>Reintentar</Text>
-                  </Pressable>
-                </View>
+                <Text style={styles.errorText} accessibilityLiveRegion="polite">
+                  {errorMessage}
+                </Text>
               ) : null}
               {missingContext && !isSending && !errorMessage ? (
                 <Text style={styles.contextNote}>
@@ -314,7 +309,11 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
             </View>
           }
         />
-        <AiAssistantComposer disabled={isSending || !isHydrated} onSend={(text) => void send(text)} />
+        <AiAssistantComposer
+          disabled={isSending || !isHydrated}
+          onSend={(text) => void send(text)}
+          bottomPadding={composerBottomPadding}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -325,61 +324,29 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
   return StyleSheet.create({
     flex: { flex: 1 },
     safeArea: { flex: 1, backgroundColor: aurora.ground },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-    },
-    headerButton: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: aurora.surface,
-      borderWidth: 1,
-      borderColor: aurora.border,
-    },
-    headerButtonDisabled: { opacity: 0.35 },
-    headerTitleBlock: { flex: 1 },
-    headerTitle: { ...auroraFont('extrabold'), fontSize: 18, color: aurora.text },
-    headerSubtitle: { ...auroraFont('medium'), fontSize: 12, color: aurora.muted },
-    listContent: { paddingHorizontal: 16, paddingBottom: 12, flexGrow: 1 },
+    listContent: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12, flexGrow: 1 },
     disclaimer: {
-      ...auroraFont('medium'),
-      fontSize: 12,
-      lineHeight: 17,
+      ...auroraFont('semibold'),
+      alignSelf: 'center',
+      maxWidth: 320,
+      fontSize: 11.5,
+      lineHeight: 16,
       color: aurora.faint,
       textAlign: 'center',
-      marginBottom: 16,
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      paddingBottom: 4,
     },
-    emptyState: { paddingTop: 12, gap: 14 },
-    emptyTitle: { ...auroraFont('extrabold'), fontSize: 22, color: aurora.text },
-    suggestions: { gap: 10 },
-    suggestion: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: aurora.tones.blue.line,
-      backgroundColor: aurora.tones.blue.soft,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
+    errorText: {
+      ...auroraFont('semibold'),
+      fontSize: 12,
+      lineHeight: 17,
+      color: aurora.tones.rose.ink,
+      textAlign: 'center',
+      marginTop: 2,
+      marginBottom: 6,
+      paddingHorizontal: 12,
     },
-    suggestionPressed: { opacity: 0.8 },
-    suggestionText: { ...auroraFont('semibold'), fontSize: 14, color: aurora.tones.blue.ink },
-    errorBox: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: aurora.tones.rose.line,
-      backgroundColor: aurora.tones.rose.soft,
-      padding: 12,
-      gap: 8,
-      marginTop: 4,
-    },
-    errorText: { ...auroraFont('medium'), fontSize: 13, lineHeight: 18, color: aurora.tones.rose.ink },
-    retryButton: { alignSelf: 'flex-start', paddingVertical: 4 },
-    retryText: { ...auroraFont('bold'), fontSize: 13, color: aurora.tones.rose.ink },
     loader: { marginVertical: 8 },
     sharedBanner: {
       flexDirection: 'row',

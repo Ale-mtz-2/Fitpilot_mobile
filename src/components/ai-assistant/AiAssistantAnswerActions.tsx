@@ -1,19 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAppTheme, useThemedStyles } from '../../theme';
-import { auroraFont, getAuroraTokens } from '../../theme/aurora';
+import { useAurora } from '../../theme/aurora';
 import type { AiAssistantFeedbackRating, AiAssistantMessage } from '../../types/aiAssistant';
-
-type Props = {
-  message: AiAssistantMessage;
-  /** Only the newest answer offers its follow-up questions. */
-  showQuickReplies: boolean;
-  /** No new question while an answer is on its way. */
-  disabled: boolean;
-  onQuickReply: (text: string) => void;
-  onRate: (messageId: string, rating: AiAssistantFeedbackRating) => void;
-};
+import { CHAT_AVATAR_GAP, CHAT_AVATAR_SLOT, ChatSuggestionChip } from '../chat-kit';
 
 const RATINGS: {
   rating: AiAssistantFeedbackRating;
@@ -24,85 +14,80 @@ const RATINGS: {
   { rating: 'negative', icon: 'thumbs-down', label: 'No me sirvió esta respuesta' },
 ];
 
-/** Under an answer: thumbs up or down, and the follow-up questions to tap. */
+/** Thumbs up or down, at the right of an answer's "IA · hora" line. */
+export const AiAssistantRatingButtons: React.FC<{
+  message: AiAssistantMessage;
+  onRate: (messageId: string, rating: AiAssistantFeedbackRating) => void;
+}> = React.memo(({ message, onRate }) => {
+  const aurora = useAurora();
+  return (
+    <View style={styles.ratings}>
+      {RATINGS.map(({ rating, icon, label }) => {
+        const selected = message.feedback === rating;
+        return (
+          <Pressable
+            key={rating}
+            onPress={() => onRate(message.id, rating)}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ selected }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.rating, pressed ? styles.pressed : null]}
+          >
+            <Ionicons
+              name={selected ? icon : `${icon}-outline`}
+              size={15}
+              color={selected ? aurora.tones.violet.tone : aurora.faint}
+            />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+});
+AiAssistantRatingButtons.displayName = 'AiAssistantRatingButtons';
+
+type Props = {
+  message: AiAssistantMessage;
+  /** No new question while an answer is on its way. */
+  disabled: boolean;
+  onQuickReply: (text: string) => void;
+};
+
+/** Under the newest answer: its follow-up questions, as violet suggestions. */
 export const AiAssistantAnswerActions: React.FC<Props> = React.memo(
-  ({ message, showQuickReplies, disabled, onQuickReply, onRate }) => {
-    const styles = useThemedStyles(createStyles);
-    const { theme } = useAppTheme();
-    const aurora = getAuroraTokens(theme.isDark);
-    const quickReplies = showQuickReplies ? (message.quickReplies ?? []) : [];
-    if (!message.generationId && !quickReplies.length) return null;
+  ({ message, disabled, onQuickReply }) => {
+    const quickReplies = message.quickReplies ?? [];
+    if (!quickReplies.length) return null;
 
     return (
-      <View style={styles.wrap}>
-        {message.generationId ? (
-          <View style={styles.ratings}>
-            {RATINGS.map(({ rating, icon, label }) => {
-              const selected = message.feedback === rating;
-              return (
-                <Pressable
-                  key={rating}
-                  onPress={() => onRate(message.id, rating)}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                  accessibilityState={{ selected }}
-                  hitSlop={6}
-                  style={({ pressed }) => [styles.rating, pressed ? styles.pressed : null]}
-                >
-                  <Ionicons
-                    name={selected ? icon : `${icon}-outline`}
-                    size={15}
-                    color={selected ? aurora.tones.blue.tone : aurora.faint}
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-        {quickReplies.length ? (
-          <View style={styles.quickReplies}>
-            {quickReplies.map((reply) => (
-              <Pressable
-                key={reply}
-                onPress={() => onQuickReply(reply)}
-                disabled={disabled}
-                accessibilityRole="button"
-                accessibilityLabel={`Preguntar: ${reply}`}
-                accessibilityState={{ disabled }}
-                style={({ pressed }) => [
-                  styles.quickReply,
-                  disabled ? styles.disabled : null,
-                  pressed ? styles.pressed : null,
-                ]}
-              >
-                <Text style={styles.quickReplyText}>{reply}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
+      <View style={styles.quickReplies}>
+        {quickReplies.map((reply) => (
+          <ChatSuggestionChip
+            key={reply}
+            identity="copilot"
+            label={reply}
+            onPress={() => onQuickReply(reply)}
+            disabled={disabled}
+            accessibilityLabel={`Preguntar: ${reply}`}
+          />
+        ))}
       </View>
     );
   },
 );
 AiAssistantAnswerActions.displayName = 'AiAssistantAnswerActions';
 
-const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
-  const aurora = getAuroraTokens(theme.isDark);
-  return StyleSheet.create({
-    wrap: { marginTop: -4, marginBottom: 12, gap: 8 },
-    ratings: { flexDirection: 'row', gap: 4, paddingLeft: 4 },
-    rating: { padding: 6, borderRadius: 14 },
-    quickReplies: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    quickReply: {
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: aurora.tones.blue.line,
-      backgroundColor: aurora.tones.blue.soft,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    quickReplyText: { ...auroraFont('semibold'), fontSize: 13, color: aurora.tones.blue.ink },
-    disabled: { opacity: 0.45 },
-    pressed: { opacity: 0.7 },
-  });
-};
+const styles = StyleSheet.create({
+  ratings: { flexDirection: 'row', gap: 2, marginVertical: -6, marginRight: -6 },
+  rating: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  quickReplies: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingLeft: CHAT_AVATAR_SLOT + CHAT_AVATAR_GAP,
+    marginTop: -2,
+    marginBottom: 10,
+  },
+  pressed: { opacity: 0.7 },
+});

@@ -11,8 +11,8 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { useAppTheme } from '../../theme';
-import { getAuroraTokens } from '../../theme/aurora';
+import { useAurora } from '../../theme/aurora';
+import { getChatIdentityTone, type ChatIdentity } from '../../utils/chatKit';
 
 const DOTS = [0, 1, 2] as const;
 const STEP_MS = 160;
@@ -27,7 +27,7 @@ const Dot: React.FC<{ index: number; color: string; still: boolean }> = ({ index
       return;
     }
     // Each dot rises and fades in a little after the one before it, then
-    // rests, so the three read as a wave while the answer is on its way.
+    // rests, so the three read as a wave while the other side writes.
     progress.value = withDelay(
       index * STEP_MS,
       withRepeat(
@@ -50,16 +50,23 @@ const Dot: React.FC<{ index: number; color: string; still: boolean }> = ({ index
   return <Animated.View style={[styles.dot, { backgroundColor: color }, style]} />;
 };
 
-/** Three dots that bounce while the assistant prepares its answer. */
-export const AiAssistantTypingDots: React.FC = () => {
-  const { theme } = useAppTheme();
-  const aurora = getAuroraTokens(theme.isDark);
+type Props = {
+  /** Gray dots for the care team, violet for the copilot. */
+  identity: ChatIdentity;
+  /** What a screen reader says, e.g. "Ana está escribiendo". */
+  label: string;
+};
+
+/** Three dots that bounce while the other side is writing; the same in both chats. */
+export const ChatTypingDots: React.FC<Props> = ({ identity, label }) => {
+  const aurora = useAurora();
+  const color = identity === 'copilot' ? getChatIdentityTone(aurora, identity).tone : aurora.muted;
   // With reduced motion the dots stay still and only the label is read out.
   const still = useReducedMotion();
   return (
-    <View style={styles.row} accessible accessibilityLabel="El asistente está escribiendo">
+    <View style={styles.row} accessible accessibilityLabel={label}>
       {DOTS.map((index) => (
-        <Dot key={index} index={index} color={aurora.muted} still={still} />
+        <Dot key={index} index={index} color={color} still={still} />
       ))}
     </View>
   );
