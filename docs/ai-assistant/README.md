@@ -200,6 +200,9 @@ Salieron de la revisión de la fase 1 y siguen abiertos:
 4. **Interruptor y despliegue.** El backend ya se apaga quitando las credenciales; falta que la
    app oculte la entrada si el asistente no está disponible (p. ej. `GET /ai-assistant/status`)
    y publicar la app por revisión de tienda, no por OTA, para que no llegue antes que el backend.
+   La única entrada es la fila del asistente en la pestaña Chat: hay que ocultar la sección
+   «Asistente» completa de `app/(tabs)/chat.tsx` (título, `AiAssistantChatRow` y la nota). En
+   Inicio ya no hay tarjeta.
 
 ## Bitácora
 

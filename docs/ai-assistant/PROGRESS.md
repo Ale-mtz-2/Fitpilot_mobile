@@ -148,6 +148,45 @@ Quedan abiertos 4, 5, 6 y 10: ver *Pendientes para publicar* en [README.md](./RE
   cuenta de cliente y revisar los puntos de *Por validar con la primera llamada real*.
 - Resolver los pendientes para publicar (consentimiento, reportar, fuentes, interruptor).
 
+## 2026-12-17 · Entrada del asistente en la pestaña Chat
+
+La tarjeta de Inicio quedaba debajo del entrenamiento y casi no se veía. La entrada pasa a ser
+la primera fila de la pestaña Chat, separada del equipo humano.
+
+### App — `Fitpilot_mobile` · rama `feat/ai-assistant-chat-tab` (base `feat/ai-assistant-chat`)
+
+- `src/components/ai-assistant/AiAssistantChatRow.tsx`: fila «Asistente FitPilot» con el ícono
+  de la tarjeta anterior (`sparkles-outline`, violeta). Subtítulo: el último mensaje con texto
+  o «Pregúntale sobre tu dieta o tu entrenamiento». Hidrata el historial con
+  `hydrate(userId)`, como la pantalla, y solo muestra el de la cuenta activa. Sin contador de
+  no leídos.
+- `src/utils/aiAssistant.ts`: `describeAiAssistantPreview` (una línea, máx. 120 caracteres),
+  con pruebas.
+- `app/(tabs)/chat.tsx`, solo en la lista:
+  - Sección «Asistente» (fila + «Respuestas automáticas con IA. Tu equipo no ve esta
+    conversación.») y sección «Tu equipo» con las filas de siempre. «TU EQUIPO» deja el
+    encabezado y pasa a titular esa sección; subtítulo: «Tu equipo y el asistente, en un solo
+    lugar.».
+  - La fila del asistente se ve mientras cargan las conversaciones y cuando no hay ninguna. El
+    estado vacío solo habla de profesionales («Sin conversaciones con tu equipo»).
+  - Con una sola conversación, la pestaña la abre sola al enfocarse. Al volver del asistente ya
+    no lo hace: se ve la lista. Al entrar desde otra pestaña sigue abriéndose como antes.
+- Inicio: se quitó `AiAssistantEntryCard` (uso, export y archivo).
+- El asistente sigue en su propia pantalla (`/ai-assistant`); nunca responde dentro de una
+  conversación con un profesional.
+
+### Verificado
+
+- `tsc --noEmit`, `eslint` en los archivos tocados, 151 pruebas de Vitest + 17 de Node y
+  `check:text-encoding` en verde.
+- Sin simulador en la nube: los pasos de prueba en iOS están en el PR.
+
+### Siguiente
+
+- Interruptor remoto: ocultar la sección «Asistente» de Chat si `GET /ai-assistant/status` dice
+  que no está disponible.
+- Fase 2: pasar la pregunta al profesional y accesos desde Dieta y Entreno.
+
 ## 2026-12-17 · Prueba en simulador con el stack local y correcciones
 
 Stack local: app en el simulador (iPhone 18 Pro) contra los dos backends en `localhost` y

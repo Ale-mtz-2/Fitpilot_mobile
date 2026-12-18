@@ -138,6 +138,29 @@ export const describeAiAssistantError = (error: ApiError | undefined): string =>
   }
 };
 
+/** Subtitle of the assistant's row in Chat before the first message. */
+export const AI_ASSISTANT_EMPTY_PREVIEW = 'Pregúntale sobre tu dieta o tu entrenamiento';
+/** Long enough to fill the row; keeps the accessibility label short. */
+export const AI_ASSISTANT_PREVIEW_MAX_LENGTH = 120;
+
+/**
+ * Subtitle of the assistant's row in Chat: the last message that has text, on one
+ * line, or an invitation to ask when there is none yet.
+ */
+export const describeAiAssistantPreview = (
+  messages: readonly AiAssistantMessage[] | null | undefined,
+): string => {
+  const history = messages ?? [];
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const text = history[index].content.replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    return text.length > AI_ASSISTANT_PREVIEW_MAX_LENGTH
+      ? `${text.slice(0, AI_ASSISTANT_PREVIEW_MAX_LENGTH - 1).trimEnd()}…`
+      : text;
+  }
+  return AI_ASSISTANT_EMPTY_PREVIEW;
+};
+
 export const AI_ASSISTANT_SUGGESTIONS = [
   '¿Qué pido si hoy como fuera de casa?',
   '¿Qué como antes de entrenar hoy?',

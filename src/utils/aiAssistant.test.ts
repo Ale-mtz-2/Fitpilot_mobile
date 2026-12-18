@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { AiAssistantMessage } from '../types/aiAssistant';
 import {
+  AI_ASSISTANT_EMPTY_PREVIEW,
   AI_ASSISTANT_MAX_MESSAGE_LENGTH,
   AI_ASSISTANT_MAX_REQUEST_MESSAGES,
   AI_ASSISTANT_MAX_STORED_MESSAGES,
   buildRequestMessages,
+  AI_ASSISTANT_PREVIEW_MAX_LENGTH,
   createAiAssistantMessage,
   describeAiAssistantError,
+  describeAiAssistantPreview,
   describeUnavailableContext,
   sanitizeStoredMessages,
 } from './aiAssistant';
@@ -116,5 +119,40 @@ describe('describeAiAssistantError', () => {
     expect(describeAiAssistantError(undefined)).toBe(
       'No pudimos obtener una respuesta. Inténtalo de nuevo.',
     );
+  });
+});
+
+describe('describeAiAssistantPreview', () => {
+  it('invites to ask when there is no history', () => {
+    expect(describeAiAssistantPreview([])).toBe(AI_ASSISTANT_EMPTY_PREVIEW);
+    expect(describeAiAssistantPreview(null)).toBe(AI_ASSISTANT_EMPTY_PREVIEW);
+    expect(describeAiAssistantPreview(undefined)).toBe(AI_ASSISTANT_EMPTY_PREVIEW);
+  });
+
+  it('shows the last message, whoever wrote it', () => {
+    expect(
+      describeAiAssistantPreview([msg('user', '¿Qué ceno?'), msg('assistant', 'Pollo con arroz.')]),
+    ).toBe('Pollo con arroz.');
+    expect(
+      describeAiAssistantPreview([msg('assistant', 'Hola'), msg('user', '¿Y mañana?', 'failed')]),
+    ).toBe('¿Y mañana?');
+  });
+
+  it('skips messages without text', () => {
+    expect(describeAiAssistantPreview([msg('user', 'Hola'), msg('assistant', '  \n ')])).toBe('Hola');
+    expect(describeAiAssistantPreview([msg('assistant', '   ')])).toBe(AI_ASSISTANT_EMPTY_PREVIEW);
+  });
+
+  it('puts the text on one line', () => {
+    expect(describeAiAssistantPreview([msg('assistant', '  Primero:\n\n  agua.\tLuego, fruta. ')])).toBe(
+      'Primero: agua. Luego, fruta.',
+    );
+  });
+
+  it('shortens long messages', () => {
+    const preview = describeAiAssistantPreview([msg('assistant', 'palabra '.repeat(60))]);
+    expect(preview.length).toBeLessThanOrEqual(AI_ASSISTANT_PREVIEW_MAX_LENGTH);
+    expect(preview.endsWith('…')).toBe(true);
+    expect(preview).not.toMatch(/\s…$/);
   });
 });
