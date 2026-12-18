@@ -39,6 +39,7 @@ import {
 } from '../../src/components/diet';
 import { scienceTips } from '../../src/constants/scienceTips';
 import { useWorkoutStore } from '../../src/store/workoutStore';
+import { useDietMenuUpdatesStore } from '../../src/store/dietMenuUpdatesStore';
 import { auroraFont, useAurora } from '../../src/theme/aurora';
 import { getDietMealKinds, getNextDietMealIndex } from '../../src/utils/dietMealVisuals';
 import { buildDietRecipeDetailRoute } from '../../src/utils/dietRecipeRoute';
@@ -721,6 +722,18 @@ export default function DietScreen() {
     setDietDays((currentDays) => applyUpdatedMenuToWeekDays(currentDays, menu));
     setError(null);
   }, []);
+
+  // Swaps saved in a recipe's detail screen land here while that screen is
+  // still on top, so the tab already shows them when the client goes back.
+  useEffect(
+    () =>
+      useDietMenuUpdatesStore.subscribe((state, previousState) => {
+        if (state.version !== previousState.version && state.lastUpdatedMenu) {
+          applyUpdatedMenu(state.lastUpdatedMenu);
+        }
+      }),
+    [applyUpdatedMenu],
+  );
 
   const handleOpenRecipeIngredientSwap = useCallback(
     (recipe: ClientDietRecipeCard, ingredient: ClientDietIngredientRow) => {

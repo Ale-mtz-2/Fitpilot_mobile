@@ -32,6 +32,7 @@ import {
   getFoodsByExchangeGroup,
 } from '../../src/services/diet';
 import { useAuthStore } from '../../src/store/authStore';
+import { useDietMenuUpdatesStore } from '../../src/store/dietMenuUpdatesStore';
 import { useAppTheme, useThemedStyles } from '../../src/theme';
 import type {
   ApiError,
@@ -227,6 +228,7 @@ export default function RecipeDetailScreen() {
   const [swapFoodsError, setSwapFoodsError] = useState<string | null>(null);
   const [isSavingSwap, setIsSavingSwap] = useState(false);
   const [isVideoModalVisible, setIsVideoModalVisible] = useState(false);
+  const publishUpdatedMenu = useDietMenuUpdatesStore((state) => state.publishUpdatedMenu);
 
   const videoUrl = detail?.videoUrl ?? null;
   const useYouTubePlayer = isYouTubeUrl(videoUrl);
@@ -375,28 +377,39 @@ export default function RecipeDetailScreen() {
     setIsSavingSwap(true);
     setSwapFoodsError(null);
     try {
-      await swapDietStandaloneFood(menuContext.menuId, selectedIngredient.menuItemId, food.id, menuContext.date);
+      const updatedMenu = await swapDietStandaloneFood(
+        menuContext.menuId,
+        selectedIngredient.menuItemId,
+        food.id,
+        menuContext.date,
+      );
+      publishUpdatedMenu(updatedMenu);
       await loadDetail({ refresh: true });
       setIsSwapModalVisible(false);
       setSelectedIngredientId(null);
     } catch (error) {
       setSwapFoodsError((error as ApiError).message || 'No fue posible guardar el cambio.');
     } finally { setIsSavingSwap(false); }
-  }, [loadDetail, menuContext, selectedIngredient]);
+  }, [loadDetail, menuContext, publishUpdatedMenu, selectedIngredient]);
 
   const handleResetSwap = useCallback(async () => {
     if (!menuContext || !selectedIngredient?.menuItemId) return;
     setIsSavingSwap(true);
     setSwapFoodsError(null);
     try {
-      await resetDietStandaloneFoodSwap(menuContext.menuId, selectedIngredient.menuItemId, menuContext.date);
+      const updatedMenu = await resetDietStandaloneFoodSwap(
+        menuContext.menuId,
+        selectedIngredient.menuItemId,
+        menuContext.date,
+      );
+      publishUpdatedMenu(updatedMenu);
       await loadDetail({ refresh: true });
       setIsSwapModalVisible(false);
       setSelectedIngredientId(null);
     } catch (error) {
       setSwapFoodsError((error as ApiError).message || 'No fue posible restaurar el ingrediente original.');
     } finally { setIsSavingSwap(false); }
-  }, [loadDetail, menuContext, selectedIngredient]);
+  }, [loadDetail, menuContext, publishUpdatedMenu, selectedIngredient]);
 
   if (!isInitialized) {
     return <LoadingSpinner fullScreen text="Validando sesión..." />;
