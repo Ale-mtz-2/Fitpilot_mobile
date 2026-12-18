@@ -6,6 +6,13 @@ import type {
   AiAssistantRequestMessage,
   AiAssistantRole,
 } from '../types/aiAssistant';
+import {
+  sanitizeAiAssistantCardActions,
+  sanitizeAiAssistantGenerationId,
+  sanitizeAiAssistantParts,
+  sanitizeAiAssistantQuickReplies,
+  stripAiAssistantCardLines,
+} from './aiAssistantParts';
 
 /** Mirrors the backend limits (ai-assistant DTO). */
 export const AI_ASSISTANT_MAX_REQUEST_MESSAGES = 20;
@@ -55,6 +62,25 @@ const isRole = (value: unknown): value is AiAssistantRole =>
   value === 'user' || value === 'assistant';
 
 /** Defensive parse of whatever was persisted; drops anything malformed. */
+/** What an answer keeps besides its text and cards, when well formed. */
+const answerExtras = (
+  candidate: Partial<AiAssistantMessage>,
+): Pick<AiAssistantMessage, 'generationId' | 'quickReplies' | 'feedback' | 'actions'> => {
+  const generationId = sanitizeAiAssistantGenerationId(candidate.generationId);
+  const actions = sanitizeAiAssistantCardActions(candidate.actions);
+  const quickReplies = sanitizeAiAssistantQuickReplies(candidate.quickReplies);
+  const feedback =
+    candidate.feedback === 'positive' || candidate.feedback === 'negative'
+      ? candidate.feedback
+      : undefined;
+  return {
+    ...(generationId ? { generationId } : {}),
+    ...(quickReplies ? { quickReplies } : {}),
+    ...(generationId && feedback ? { feedback } : {}),
+    ...(actions ? { actions } : {}),
+  };
+};
+
 export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => {
   if (!Array.isArray(value)) {
     return [];
@@ -72,13 +98,22 @@ export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => 
     ) {
       continue;
     }
+    // Only answers carry cards; unknown or malformed ones are dropped and the
+    // text stays.
+    const parts =
+      candidate.role === 'assistant' ? sanitizeAiAssistantParts(candidate.parts) : undefined;
     messages.push({
       id: candidate.id,
+      ...(typeof candidate.serverId === 'string' && candidate.serverId
+        ? { serverId: candidate.serverId }
+        : {}),
       role: candidate.role,
       content: candidate.content,
       createdAt: candidate.createdAt,
       // A message that was in flight when the app closed never got an answer.
       status: candidate.status === 'failed' ? 'failed' : 'sent',
+      ...(parts ? { parts } : {}),
+      ...(candidate.role === 'assistant' ? answerExtras(candidate) : {}),
     });
   }
 
@@ -152,7 +187,7 @@ export const describeAiAssistantPreview = (
 ): string => {
   const history = messages ?? [];
   for (let index = history.length - 1; index >= 0; index -= 1) {
-    const text = history[index].content.replace(/\s+/g, ' ').trim();
+    const text = stripAiAssistantCardLines(history[index].content).replace(/\s+/g, ' ').trim();
     if (!text) continue;
     return text.length > AI_ASSISTANT_PREVIEW_MAX_LENGTH
       ? `${text.slice(0, AI_ASSISTANT_PREVIEW_MAX_LENGTH - 1).trimEnd()}…`

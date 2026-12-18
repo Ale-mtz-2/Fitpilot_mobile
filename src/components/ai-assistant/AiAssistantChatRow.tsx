@@ -8,7 +8,7 @@ import { useAiAssistantStore } from '../../store/aiAssistantStore';
 import { useAuthStore } from '../../store/authStore';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
-import { describeAiAssistantPreview } from '../../utils/aiAssistant';
+import { AI_ASSISTANT_EMPTY_PREVIEW, describeAiAssistantPreview } from '../../utils/aiAssistant';
 
 /** Same name as the header of the assistant's screen. */
 const ASSISTANT_NAME = 'Asistente FitPilot';
@@ -29,8 +29,12 @@ export const AiAssistantChatRow = ({ onOpen }: Props) => {
   const userId = useAuthStore((state) => state.user?.id);
   const hydrate = useAiAssistantStore((state) => state.hydrate);
   // Only this account's history once it is loaded, never what the previous account left.
-  const messages = useAiAssistantStore((state) =>
-    state.isHydrated && state.userId === userId ? state.messages : null,
+  const ready = useAiAssistantStore((state) => state.isHydrated && state.userId === userId);
+  const mode = useAiAssistantStore((state) => state.mode);
+  const messages = useAiAssistantStore((state) => (ready ? state.messages : null));
+  // Server conversations: the row stands for the most recent one.
+  const latest = useAiAssistantStore((state) =>
+    ready && state.mode === 'server' ? (state.conversations[0] ?? null) : null,
   );
 
   useEffect(() => {
@@ -41,17 +45,31 @@ export const AiAssistantChatRow = ({ onOpen }: Props) => {
 
   const handlePress = useCallback(() => {
     onOpen?.();
+    router.push(mode === 'server' ? `/ai-assistant/${latest?.id ?? 'new'}` : '/ai-assistant');
+  }, [latest?.id, mode, onOpen]);
+
+  // A long press goes to the list of conversations.
+  const handleLongPress = useCallback(() => {
+    onOpen?.();
     router.push('/ai-assistant');
   }, [onOpen]);
 
-  const preview = describeAiAssistantPreview(messages);
+  const preview =
+    mode === 'server'
+      ? (latest?.preview ?? AI_ASSISTANT_EMPTY_PREVIEW)
+      : describeAiAssistantPreview(messages);
 
   return (
     <Pressable
       onPress={handlePress}
+      onLongPress={mode === 'server' ? handleLongPress : undefined}
       accessibilityRole="button"
       accessibilityLabel={`${ASSISTANT_NAME}. ${preview}`}
-      accessibilityHint="Abre el chat con el asistente de IA"
+      accessibilityHint={
+        mode === 'server'
+          ? 'Abre tu conversación más reciente. Mantén presionado para ver todas.'
+          : 'Abre el chat con el asistente de IA'
+      }
       style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
     >
       <IconBadge icon="sparkles-outline" tone="violet" variant="solid" size={46} />

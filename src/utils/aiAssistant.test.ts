@@ -156,3 +156,33 @@ describe('describeAiAssistantPreview', () => {
     expect(preview).not.toMatch(/\s…$/);
   });
 });
+
+describe('stored answers with cards', () => {
+  const ring = {
+    type: 'ui',
+    id: 'ui_1',
+    component: 'macro_rings',
+    version: 1,
+    summary: 'Macros de hoy',
+    props: {
+      date: '2026-12-18',
+      menu_title: null,
+      plan: { calories_kcal: 2000, protein_g: 150, carbs_g: 200, fat_g: 60 },
+      target: { calories_kcal: null, protein_g: null, carbs_g: null, fat_g: null },
+    },
+  };
+
+  it('keeps valid cards and drops the rest', () => {
+    const stored = [
+      { ...msg('assistant', '[Tarjeta: Macros de hoy]\n\nVas bien.'), parts: [ring, { ...ring, id: 'ui_2', component: 'nope' }] },
+    ];
+    const [message] = sanitizeStoredMessages(stored);
+    expect(message.parts).toHaveLength(1);
+  });
+
+  it('previews the text without the card lines', () => {
+    expect(describeAiAssistantPreview([msg('assistant', '[Tarjeta: Macros de hoy]\n\nVas bien.')])).toBe(
+      'Vas bien.',
+    );
+  });
+});

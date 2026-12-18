@@ -16,16 +16,26 @@ import {
   sanitizeStoredMessages,
 } from '../utils/aiAssistant';
 import {
+  AI_ASSISTANT_UI_CAPABILITIES,
+  sanitizeAiAssistantGenerationId,
+  sanitizeAiAssistantPart,
+  sanitizeAiAssistantParts,
+  sanitizeAiAssistantQuickReplies,
+} from '../utils/aiAssistantParts';
+import {
   createServerSentEventParser,
   type ServerSentEvent,
 } from '../utils/serverSentEvents';
 import type { ApiError } from '../types';
 import type {
   AiAssistantContextStatuses,
+  AiAssistantConversationRequest,
+  AiAssistantFeedbackRating,
   AiAssistantMessage,
   AiAssistantReply,
   AiAssistantRequestMessage,
 } from '../types/aiAssistant';
+import type { AiAssistantUiPart } from '../types/aiAssistantUi';
 
 // LLM answers take longer than the default 30 s request timeout used elsewhere.
 const AI_ASSISTANT_TIMEOUT_MS = 60_000;
@@ -34,16 +44,73 @@ const AI_ASSISTANT_STREAM_IDLE_TIMEOUT_MS = 45_000;
 // Under the shared cache prefix so logout (clearFitpilotPersistentCaches) wipes it.
 const HISTORY_KEY_PREFIX = 'fitpilot:cache:ai-assistant:history:v1:';
 
-export const sendAiAssistantMessages = (messages: AiAssistantRequestMessage[]) =>
-  nutritionClient.post<AiAssistantReply>(
-    '/ai-assistant/chat',
-    { messages, local_date: getTodayDateKey() },
-    { timeout: AI_ASSISTANT_TIMEOUT_MS },
+/** The cards this app can draw; a backend without cards ignores it. */
+const uiCapabilities = () => ({ components: [...AI_ASSISTANT_UI_CAPABILITIES] });
+
+/**
+ * The whole history (local conversations), or one question in a
+ * conversation the server keeps.
+ */
+export type AiAssistantChatRequest = AiAssistantRequestMessage[] | AiAssistantConversationRequest;
+
+const requestBody = (request: AiAssistantChatRequest) => ({
+  ...(Array.isArray(request)
+    ? { messages: request }
+    : {
+        conversation_id: request.conversationId,
+        message: request.message,
+        client_message_id: request.clientMessageId,
+      }),
+  local_date: getTodayDateKey(),
+  ui_capabilities: uiCapabilities(),
+});
+
+/**
+ * Keeps only the parts this app can draw, and the quick replies and
+ * generation id when they are well formed; absent fields stay absent.
+ */
+const withSafeParts = (reply: AiAssistantReply): AiAssistantReply => {
+  const parts = sanitizeAiAssistantParts(reply.parts);
+  const quickReplies = sanitizeAiAssistantQuickReplies(reply.quick_replies);
+  const generationId = sanitizeAiAssistantGenerationId(reply.generation_id);
+  const {
+    parts: _parts,
+    quick_replies: _quickReplies,
+    generation_id: _generationId,
+    conversation_id: _conversationId,
+    user_message_id: _userMessageId,
+    message_id: _messageId,
+    ...rest
+  } = reply;
+  const id = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+  const conversationId = id(reply.conversation_id);
+  return {
+    ...rest,
+    ...(parts ? { parts } : {}),
+    ...(quickReplies ? { quick_replies: quickReplies } : {}),
+    ...(generationId ? { generation_id: generationId } : {}),
+    ...(conversationId
+      ? {
+          conversation_id: conversationId,
+          ...(id(reply.user_message_id) ? { user_message_id: id(reply.user_message_id) } : {}),
+          ...(id(reply.message_id) ? { message_id: id(reply.message_id) } : {}),
+        }
+      : {}),
+  };
+};
+
+export const sendAiAssistantMessages = async (request: AiAssistantChatRequest) =>
+  withSafeParts(
+    await nutritionClient.post<AiAssistantReply>('/ai-assistant/chat', requestBody(request), {
+      timeout: AI_ASSISTANT_TIMEOUT_MS,
+    }),
   );
 
 export type AiAssistantStreamHandlers = {
   /** Which context sources the answer uses; arrives before any text. */
   onContext?: (context: AiAssistantContextStatuses) => void;
+  /** A whole card, before any text, with its position among the cards. */
+  onPart?: (part: AiAssistantUiPart, index: number) => void;
   /** Text to append to the answer, as the model writes it. */
   onDelta: (text: string) => void;
   /** Aborting it stops the request; the promise then rejects with code ABORTED. */
@@ -83,7 +150,7 @@ const abortedError = (): ApiError => {
  * expo/fetch rather than axios: only it exposes the body while it arrives.
  */
 export const streamAiAssistantReply = async (
-  messages: AiAssistantRequestMessage[],
+  request: AiAssistantChatRequest,
   handlers: AiAssistantStreamHandlers,
 ): Promise<AiAssistantReply> => {
   const controller = new AbortController();
@@ -115,7 +182,7 @@ export const streamAiAssistantReply = async (
     }
   };
 
-  const body = JSON.stringify({ messages, local_date: getTodayDateKey() });
+  const body = JSON.stringify(requestBody(request));
   const open = (token: string | null) =>
     expoFetch(`${getNutritionApiUrl()}/ai-assistant/chat/stream`, {
       method: 'POST',
@@ -144,7 +211,7 @@ export const streamAiAssistantReply = async (
     }
 
     if (response.status === 404) {
-      const reply = await sendAiAssistantMessages(messages);
+      const reply = await sendAiAssistantMessages(request);
       handlers.onContext?.(reply.context);
       handlers.onDelta(reply.reply);
       return reply;
@@ -167,6 +234,11 @@ export const streamAiAssistantReply = async (
         const data = parseEventData(event);
         if (event.event === 'context') {
           handlers.onContext?.(data.context as AiAssistantContextStatuses);
+        } else if (event.event === 'ui') {
+          const part = sanitizeAiAssistantPart(data.part);
+          if (part?.type === 'ui' && typeof data.index === 'number') {
+            handlers.onPart?.(part, data.index);
+          }
         } else if (event.event === 'delta') {
           if (typeof data.text === 'string' && data.text) {
             handlers.onDelta(data.text);
@@ -174,7 +246,7 @@ export const streamAiAssistantReply = async (
         } else if (event.event === 'done') {
           finished = true;
           if (typeof data.reply === 'string') {
-            result.reply = data as unknown as AiAssistantReply;
+            result.reply = withSafeParts(data as unknown as AiAssistantReply);
           }
         } else if (event.event === 'error') {
           finished = true;
@@ -220,6 +292,25 @@ export const streamAiAssistantReply = async (
     clearTimeout(idleTimer);
     handlers.signal?.removeEventListener('abort', abort);
   }
+};
+
+// What the backend keeps of the answer next to the rating.
+const MAX_FEEDBACK_REPLY_LENGTH = 8000;
+
+/**
+ * The client's thumbs up or down on one answer (POST /ai-assistant/feedback).
+ * Rating the same answer again replaces the earlier rating.
+ */
+export const sendAiAssistantFeedback = async (input: {
+  generationId: string;
+  rating: AiAssistantFeedbackRating;
+  reply: string;
+}): Promise<void> => {
+  await nutritionClient.post('/ai-assistant/feedback', {
+    generation_id: input.generationId,
+    rating: input.rating,
+    reply: input.reply.slice(0, MAX_FEEDBACK_REPLY_LENGTH),
+  });
 };
 
 const historyKey = (userId: number | string) => `${HISTORY_KEY_PREFIX}${userId}`;

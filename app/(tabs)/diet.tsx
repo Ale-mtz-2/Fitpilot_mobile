@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Linking,
@@ -733,6 +733,21 @@ export default function DietScreen() {
         }
       }),
     [applyUpdatedMenu],
+  );
+
+  // Another menu chosen for a day outside the tab (the assistant): reload.
+  const refreshDietRef = useRef<() => void>(() => undefined);
+  refreshDietRef.current = () => {
+    void reloadAfterRecipeSwap();
+  };
+  useEffect(
+    () =>
+      useDietMenuUpdatesStore.subscribe((state, previousState) => {
+        if (state.refreshVersion !== previousState.refreshVersion) {
+          refreshDietRef.current();
+        }
+      }),
+    [],
   );
 
   const handleOpenRecipeIngredientSwap = useCallback(

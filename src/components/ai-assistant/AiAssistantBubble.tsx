@@ -1,8 +1,14 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import type { AiAssistantMessage } from '../../types/aiAssistant';
+import {
+  getAiAssistantCards,
+  stripAiAssistantCardLines,
+} from '../../utils/aiAssistantParts';
+import { AiAssistantMessageParts } from './AiAssistantMessageParts';
+import { AiAssistantTypingDots } from './AiAssistantTypingDots';
 import { useTypewriter } from './useTypewriter';
 
 type Props = {
@@ -19,7 +25,17 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
   ({ message, animate = false, streaming = false, onAnimationEnd }) => {
     const styles = useThemedStyles(createStyles);
     const isUser = message.role === 'user';
-    const { visibleText, caughtUp, skip } = useTypewriter(message.content, animate);
+    // The answer's cards go above its text, and the "[Tarjeta: …]" lines the
+    // backend keeps for the model's memory never reach the client's eyes.
+    const cards = useMemo(
+      () => (isUser ? [] : getAiAssistantCards(message.parts)),
+      [isUser, message.parts],
+    );
+    const content = useMemo(
+      () => (isUser ? message.content : stripAiAssistantCardLines(message.content)),
+      [isUser, message.content],
+    );
+    const { visibleText, caughtUp, skip } = useTypewriter(content, animate);
     const typing = animate && (!caughtUp || streaming);
 
     useEffect(() => {
@@ -28,7 +44,7 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       }
     }, [animate, caughtUp, streaming, message.id, onAnimationEnd]);
 
-    return (
+    const bubble = (
       <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
         <View
           style={[
@@ -37,17 +53,35 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
             message.status === 'failed' ? styles.bubbleFailed : null,
           ]}
         >
-          <Text
-            selectable
-            onPress={typing ? skip : undefined}
-            style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
-            accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${message.content}`}
-            accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
-          >
-            {visibleText}
-            {typing ? <Text style={styles.cursor}> ▍</Text> : null}
-          </Text>
+          {typing && !visibleText ? (
+            // The answer has started but no words have arrived yet.
+            <AiAssistantTypingDots />
+          ) : (
+            <Text
+              selectable
+              onPress={typing ? skip : undefined}
+              style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
+              accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
+              accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
+            >
+              {visibleText}
+              {typing ? <Text style={styles.cursor}> ▍</Text> : null}
+            </Text>
+          )}
         </View>
+      </View>
+    );
+
+    if (!cards.length) return bubble;
+    return (
+      <View>
+        <AiAssistantMessageParts
+          cards={cards}
+          // While it streams the answer has no final id; cards cannot act yet.
+          messageId={streaming ? undefined : message.id}
+          actions={message.actions}
+        />
+        {content || typing ? bubble : null}
       </View>
     );
   },
@@ -57,13 +91,9 @@ AiAssistantBubble.displayName = 'AiAssistantBubble';
 export const AiAssistantTypingBubble: React.FC = () => {
   const styles = useThemedStyles(createStyles);
   return (
-    <View
-      style={[styles.row, styles.rowAssistant]}
-      accessibilityLiveRegion="polite"
-      accessibilityLabel="El asistente está escribiendo"
-    >
+    <View style={[styles.row, styles.rowAssistant]} accessibilityLiveRegion="polite">
       <View style={[styles.bubble, styles.bubbleAssistant]}>
-        <Text style={[styles.text, styles.textAssistant, styles.typing]}>Escribiendo…</Text>
+        <AiAssistantTypingDots />
       </View>
     </View>
   );
@@ -95,7 +125,6 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     text: { ...auroraFont('medium'), fontSize: 15, lineHeight: 22 },
     textUser: { color: aurora.onTone },
     textAssistant: { color: aurora.text },
-    typing: { color: aurora.muted },
     cursor: { color: aurora.muted },
   });
 };
