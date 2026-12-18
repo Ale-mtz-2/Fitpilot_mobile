@@ -110,7 +110,8 @@ const MEASUREMENTS_TABS = [
   { key: 'body', label: 'Corporal' },
   { key: 'glucose', label: 'Glucosa' },
   { key: 'health', label: 'Salud' },
-  { key: 'photos', label: 'Fotos' },
+  // The key stays 'photos': the check-in reminder opens /(tabs)/measurements?initialTab=photos.
+  { key: 'photos', label: 'Check-in' },
 ] satisfies { key: MeasurementsTab; label: string }[];
 
 const VISIBLE_MEASUREMENTS_TABS = PROGRESS_MEDIA_ENABLED

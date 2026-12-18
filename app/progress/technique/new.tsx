@@ -568,7 +568,7 @@ export default function NewTechniqueVideoScreen() {
           />
         </ScrollView>
       </KeyboardAvoidingView>
-      {/* Desde el entreno se llega sin pasar por Medidas: aquí también se pide el permiso. */}
+      {/* Desde la serie del entreno se llega sin pasar por Entreno > Técnica: aquí también se pide el permiso. */}
       <ProgressMediaConsentSheet
         visible={consent.accepted === false}
         onAccept={() => void consent.accept()}

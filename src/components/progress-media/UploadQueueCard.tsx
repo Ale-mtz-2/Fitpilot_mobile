@@ -3,15 +3,21 @@ import { StyleSheet, Text, View } from 'react-native';
 import { AuroraButton, AuroraCard, IconBadge } from '../aurora';
 import { auroraFont, useAurora } from '../../theme/aurora';
 import { useProgressMediaUploadStore } from '../../store/progressMediaUploadStore';
-import { jobProgress } from '../../utils/progressMediaQueue';
+import { jobProgress, type UploadJob } from '../../utils/progressMediaQueue';
+
+type UploadQueueCardProps = {
+  /** Only this kind of upload: check-ins in Medidas, technique videos in Entreno. */
+  type?: UploadJob['payload']['type'];
+};
 
 /** Pending check-ins and videos on this phone: progress, and retry or discard when stuck. */
-export const UploadQueueCard = () => {
+export const UploadQueueCard = ({ type }: UploadQueueCardProps) => {
   const aurora = useAurora();
-  const jobs = useProgressMediaUploadStore((state) => state.jobs);
+  const allJobs = useProgressMediaUploadStore((state) => state.jobs);
   const fileProgress = useProgressMediaUploadStore((state) => state.fileProgress);
   const retry = useProgressMediaUploadStore((state) => state.retry);
   const discard = useProgressMediaUploadStore((state) => state.discard);
+  const jobs = type ? allJobs.filter((job) => job.payload.type === type) : allJobs;
 
   if (jobs.length === 0) {
     return null;
