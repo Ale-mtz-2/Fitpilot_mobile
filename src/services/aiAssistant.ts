@@ -29,6 +29,7 @@ import {
 import type { ApiError } from '../types';
 import type {
   AiAssistantContextStatuses,
+  AiAssistantConversationRequest,
   AiAssistantFeedbackRating,
   AiAssistantMessage,
   AiAssistantReply,
@@ -46,8 +47,20 @@ const HISTORY_KEY_PREFIX = 'fitpilot:cache:ai-assistant:history:v1:';
 /** The cards this app can draw; a backend without cards ignores it. */
 const uiCapabilities = () => ({ components: [...AI_ASSISTANT_UI_CAPABILITIES] });
 
-const requestBody = (messages: AiAssistantRequestMessage[]) => ({
-  messages,
+/**
+ * The whole history (local conversations), or one question in a
+ * conversation the server keeps.
+ */
+export type AiAssistantChatRequest = AiAssistantRequestMessage[] | AiAssistantConversationRequest;
+
+const requestBody = (request: AiAssistantChatRequest) => ({
+  ...(Array.isArray(request)
+    ? { messages: request }
+    : {
+        conversation_id: request.conversationId,
+        message: request.message,
+        client_message_id: request.clientMessageId,
+      }),
   local_date: getTodayDateKey(),
   ui_capabilities: uiCapabilities(),
 });
@@ -64,19 +77,31 @@ const withSafeParts = (reply: AiAssistantReply): AiAssistantReply => {
     parts: _parts,
     quick_replies: _quickReplies,
     generation_id: _generationId,
+    conversation_id: _conversationId,
+    user_message_id: _userMessageId,
+    message_id: _messageId,
     ...rest
   } = reply;
+  const id = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+  const conversationId = id(reply.conversation_id);
   return {
     ...rest,
     ...(parts ? { parts } : {}),
     ...(quickReplies ? { quick_replies: quickReplies } : {}),
     ...(generationId ? { generation_id: generationId } : {}),
+    ...(conversationId
+      ? {
+          conversation_id: conversationId,
+          ...(id(reply.user_message_id) ? { user_message_id: id(reply.user_message_id) } : {}),
+          ...(id(reply.message_id) ? { message_id: id(reply.message_id) } : {}),
+        }
+      : {}),
   };
 };
 
-export const sendAiAssistantMessages = async (messages: AiAssistantRequestMessage[]) =>
+export const sendAiAssistantMessages = async (request: AiAssistantChatRequest) =>
   withSafeParts(
-    await nutritionClient.post<AiAssistantReply>('/ai-assistant/chat', requestBody(messages), {
+    await nutritionClient.post<AiAssistantReply>('/ai-assistant/chat', requestBody(request), {
       timeout: AI_ASSISTANT_TIMEOUT_MS,
     }),
   );
@@ -125,7 +150,7 @@ const abortedError = (): ApiError => {
  * expo/fetch rather than axios: only it exposes the body while it arrives.
  */
 export const streamAiAssistantReply = async (
-  messages: AiAssistantRequestMessage[],
+  request: AiAssistantChatRequest,
   handlers: AiAssistantStreamHandlers,
 ): Promise<AiAssistantReply> => {
   const controller = new AbortController();
@@ -157,7 +182,7 @@ export const streamAiAssistantReply = async (
     }
   };
 
-  const body = JSON.stringify(requestBody(messages));
+  const body = JSON.stringify(requestBody(request));
   const open = (token: string | null) =>
     expoFetch(`${getNutritionApiUrl()}/ai-assistant/chat/stream`, {
       method: 'POST',
@@ -186,7 +211,7 @@ export const streamAiAssistantReply = async (
     }
 
     if (response.status === 404) {
-      const reply = await sendAiAssistantMessages(messages);
+      const reply = await sendAiAssistantMessages(request);
       handlers.onContext?.(reply.context);
       handlers.onDelta(reply.reply);
       return reply;

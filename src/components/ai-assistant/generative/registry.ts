@@ -6,6 +6,7 @@ import {
 import { ExerciseListCard } from './ExerciseListCard';
 import { MacroRingsCard } from './MacroRingsCard';
 import { MealCard } from './MealCard';
+import { MemorySavedCard } from './MemorySavedCard';
 import { NextWorkoutCard } from './NextWorkoutCard';
 import { TrendChartCard } from './TrendChartCard';
 
@@ -39,5 +40,9 @@ export const AI_ASSISTANT_CARD_REGISTRY: Record<
   'trend_chart@1': {
     validate: AI_ASSISTANT_UI_VALIDATORS['trend_chart@1'],
     Component: TrendChartCard as CardComponent,
+  },
+  'memory_saved@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['memory_saved@1'],
+    Component: MemorySavedCard as CardComponent,
   },
 };

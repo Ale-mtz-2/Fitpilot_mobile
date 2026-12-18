@@ -6,6 +6,8 @@ export type AiAssistantMessageStatus = 'sent' | 'failed';
 
 export type AiAssistantMessage = {
   id: string;
+  /** Its id on the server, in a conversation kept there. */
+  serverId?: string;
   role: AiAssistantRole;
   content: string;
   createdAt: string;
@@ -49,4 +51,52 @@ export type AiAssistantReply = {
   quick_replies?: string[];
   /** Id of this answer in the backend's usage log. */
   generation_id?: string;
+  /** Only in a server conversation: where the question and answer are stored. */
+  conversation_id?: string;
+  user_message_id?: string;
+  message_id?: string;
+};
+
+/** A copilot conversation kept on the server. */
+export type AiAssistantConversation = {
+  id: string;
+  title: string | null;
+  messageCount: number;
+  lastMessageAt: string | null;
+  createdAt: string | null;
+  /** The newest message, on one line. */
+  preview: string | null;
+  /** Shared right now with at least one professional. */
+  shared: boolean;
+};
+
+export type AiAssistantMemoryCategory = 'preference' | 'routine' | 'goal' | 'other';
+
+/** A fact the client asked the assistant to remember. */
+export type AiAssistantMemory = {
+  id: string;
+  content: string;
+  category: AiAssistantMemoryCategory;
+  createdAt: string | null;
+};
+
+export type AiAssistantShareKind = 'conversation' | 'memories';
+
+export type AiAssistantShare = {
+  id: string;
+  kind: AiAssistantShareKind;
+  professional: { id: number; name: string | null };
+  conversation: { id: string; title: string | null } | null;
+  createdAt: string | null;
+};
+
+/** A professional the client works with today. */
+export type AiAssistantProfessional = { id: number; name: string };
+
+/** What a server conversation's turn sends instead of the whole history. */
+export type AiAssistantConversationRequest = {
+  conversationId: string;
+  message: string;
+  /** The local message id, so a retried question is stored once. */
+  clientMessageId: string;
 };

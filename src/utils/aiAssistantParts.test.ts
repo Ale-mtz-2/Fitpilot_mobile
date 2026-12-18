@@ -86,6 +86,7 @@ describe('card validators', () => {
       'next_workout@1',
       'exercise_list@1',
       'trend_chart@1',
+      'memory_saved@1',
     ]);
   });
 });

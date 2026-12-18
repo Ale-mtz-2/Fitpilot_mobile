@@ -101,6 +101,9 @@ export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => 
       candidate.role === 'assistant' ? sanitizeAiAssistantParts(candidate.parts) : undefined;
     messages.push({
       id: candidate.id,
+      ...(typeof candidate.serverId === 'string' && candidate.serverId
+        ? { serverId: candidate.serverId }
+        : {}),
       role: candidate.role,
       content: candidate.content,
       createdAt: candidate.createdAt,

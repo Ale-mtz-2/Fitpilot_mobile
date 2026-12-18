@@ -1,6 +1,7 @@
 import type {
   ExerciseListItemV1,
   ExerciseListPropsV1,
+  MemorySavedPropsV1,
   TrendChartPropsV1,
   AiAssistantMealItemV1,
   AiAssistantNutrientsV1,
@@ -306,6 +307,17 @@ export const validateTrendChartV1 = (value: unknown): TrendChartPropsV1 | null =
   return { metric, label, unit, range, points, first, last, change };
 };
 
+const MEMORY_CATEGORIES = ['preference', 'routine', 'goal', 'other'] as const;
+
+export const validateMemorySavedV1 = (value: unknown): MemorySavedPropsV1 | null => {
+  if (!isObject(value)) return null;
+  const memoryId = text(value.memory_id, 64);
+  const content = text(value.content, 200);
+  const category = MEMORY_CATEGORIES.find((entry) => entry === value.category);
+  if (!memoryId || !content || !category) return null;
+  return { memory_id: memoryId, content, category };
+};
+
 /**
  * Every card this app can draw, by "component@version". It is also what the
  * app announces to the backend as ui_capabilities.
@@ -316,6 +328,7 @@ export const AI_ASSISTANT_UI_VALIDATORS = {
   'next_workout@1': validateNextWorkoutV1,
   'exercise_list@1': validateExerciseListV1,
   'trend_chart@1': validateTrendChartV1,
+  'memory_saved@1': validateMemorySavedV1,
 } as const;
 
 export type AiAssistantKnownUiKey = keyof typeof AI_ASSISTANT_UI_VALIDATORS;

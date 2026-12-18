@@ -105,12 +105,20 @@ export type TrendChartPropsV1 = {
   change: number;
 };
 
+/** memory_saved@1: a fact the assistant now remembers, with Deshacer. */
+export type MemorySavedPropsV1 = {
+  memory_id: string;
+  content: string;
+  category: 'preference' | 'routine' | 'goal' | 'other';
+};
+
 export type AiAssistantUiPropsByComponent = {
   macro_rings: { 1: MacroRingsPropsV1 };
   meal_card: { 1: MealCardPropsV1 };
   next_workout: { 1: NextWorkoutPropsV1 };
   exercise_list: { 1: ExerciseListPropsV1 };
   trend_chart: { 1: TrendChartPropsV1 };
+  memory_saved: { 1: MemorySavedPropsV1 };
 };
 
 export type AiAssistantUiComponent = keyof AiAssistantUiPropsByComponent;
