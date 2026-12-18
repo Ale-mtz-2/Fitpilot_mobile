@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { connectedHealthService } from './connectedHealth';
-
 type PermissionStatus = { platform: 'health_connect'; granted: string[]; missing: string[] };
 
 const GRANTED_STATUS: PermissionStatus = {
@@ -44,6 +42,8 @@ vi.mock('../../modules/fitpilot-health', () => ({
 vi.mock('./api', () => ({
   nutritionClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
 }));
+
+import { connectedHealthService } from './connectedHealth';
 
 const emitAppState = (state: string) => {
   mocks.listeners.forEach((listener) => listener(state));
