@@ -8,3 +8,4 @@ export { MissedWorkoutsBanner } from './MissedWorkoutsBanner';
 export { HomePlanSetupCard } from './HomePlanSetupCard';
 export { TodayInNumbers, type ReadinessNumbers, type SessionsNumbers } from './TodayInNumbers';
 export { CardWeekStrip } from './CardWeekStrip';
+export { AiAssistantEntryCard } from './AiAssistantEntryCard';

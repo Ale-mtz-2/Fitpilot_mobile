@@ -114,8 +114,22 @@ const createApiError = (
     return networkApiError;
   }
 
-  const detail = error.response?.data?.detail;
-  const message = error.response?.data?.message;
+  return createHttpApiError(
+    error.response?.status,
+    error.response?.data,
+    error.message || fallbackMessage,
+  );
+};
+
+/** ApiError for an HTTP error response, read from the body the backends send. */
+export const createHttpApiError = (
+  status: number | undefined,
+  data: unknown,
+  fallbackMessage = 'Ha ocurrido un error inesperado',
+): ApiError => {
+  const payload = (data && typeof data === 'object' ? data : {}) as ApiErrorPayload;
+  const detail = payload.detail;
+  const message = payload.message;
   let errorMessage = fallbackMessage;
 
   if (typeof detail === 'string') {
@@ -131,15 +145,13 @@ const createApiError = (
     errorMessage = message.join(', ');
   } else if (typeof message === 'string') {
     errorMessage = message;
-  } else if (typeof error.response?.data?.error === 'string') {
-    errorMessage = error.response.data.error;
-  } else if (error.message) {
-    errorMessage = error.message;
+  } else if (typeof payload.error === 'string') {
+    errorMessage = payload.error;
   }
 
   const apiError = new Error(errorMessage) as ApiError;
-  apiError.status = error.response?.status;
-  apiError.code = error.response?.data?.code;
+  apiError.status = status;
+  apiError.code = payload.code;
   return apiError;
 };
 
@@ -166,6 +178,11 @@ const createNetworkApiError = (error: AxiosError<ApiErrorPayload>): ApiError | n
     return null;
   }
 
+  return createTransportApiError(isTimeout);
+};
+
+/** ApiError for a request that never got an answer from the backend. */
+export const createTransportApiError = (isTimeout: boolean): ApiError => {
   const isOffline = useConnectivityStore.getState().isOffline;
   const apiError = new Error(
     isOffline
@@ -432,6 +449,15 @@ const createClient = (instance: AxiosInstance) => ({
   delete: async <T>(url: string, config?: RequestConfig): Promise<T> =>
     withData(instance.delete<T>(url, config)),
 });
+
+/**
+ * For requests that cannot go through axios, such as streamed responses: the
+ * same base URL, token refresh and sign-out on a rejected session.
+ */
+export const getNutritionApiUrl = () => NUTRITION_API_URL;
+export const refreshAccessToken = async (): Promise<string | null> =>
+  (await refreshSession())?.accessToken ?? null;
+export const handleUnauthorizedResponse = () => notifyUnauthorized();
 
 export const nutritionApi = createAxiosInstance(NUTRITION_API_URL);
 export const trainingApi = createAxiosInstance(TRAINING_API_URL);

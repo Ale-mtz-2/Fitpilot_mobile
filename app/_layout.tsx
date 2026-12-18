@@ -105,6 +105,7 @@ export default function RootLayout() {
             <Stack.Screen name="register" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="health-setup" />
+            <Stack.Screen name="ai-assistant" options={{ headerShown: false }} />
 
             <Stack.Screen
               name="profile"

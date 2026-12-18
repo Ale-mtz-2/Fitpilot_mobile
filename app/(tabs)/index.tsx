@@ -23,6 +23,7 @@ import {
   type SharedWeeklyCalendarDay,
 } from '../../src/components/calendar';
 import {
+  AiAssistantEntryCard,
   MetricsSummary,
   ScienceTips,
   SessionPickerModal,
@@ -679,6 +680,9 @@ export default function HomeScreen() {
   const handleOpenChat = useCallback(() => {
     router.push('/(tabs)/chat');
   }, []);
+  const handleOpenAiAssistant = useCallback(() => {
+    router.push('/ai-assistant');
+  }, []);
   const handleGoToToday = useCallback(() => {
     setFocusedDateKey(getTodayDateKey());
     setIsSessionPickerVisible(false);
@@ -835,6 +839,11 @@ export default function HomeScreen() {
                 horizontalPadding={horizontalPadding}
               />
             </Animated.View>
+
+            <AiAssistantEntryCard
+              onPress={handleOpenAiAssistant}
+              horizontalPadding={horizontalPadding}
+            />
 
             <TodayInNumbers
               sessions={sessionsNumbers}

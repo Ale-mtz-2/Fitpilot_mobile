@@ -1,0 +1,224 @@
+import { create } from 'zustand';
+import {
+  clearAiAssistantHistory,
+  loadAiAssistantHistory,
+  saveAiAssistantHistory,
+  streamAiAssistantReply,
+} from '../services/aiAssistant';
+import {
+  buildRequestMessages,
+  createAiAssistantMessage,
+  describeAiAssistantError,
+} from '../utils/aiAssistant';
+import type { AiAssistantContextStatuses, AiAssistantMessage } from '../types/aiAssistant';
+import type { ApiError } from '../types';
+
+type AiAssistantState = {
+  userId: string | null;
+  messages: AiAssistantMessage[];
+  isSending: boolean;
+  isHydrated: boolean;
+  /** Message shown under the conversation when the last request failed. */
+  errorMessage: string | null;
+  /** How each context source fared for the last answer; null before the first answer. */
+  lastContext: AiAssistantContextStatuses | null;
+  /** The assistant message still receiving text; not saved until it is complete. */
+  streamingMessageId: string | null;
+  /** The answer being typed out on screen; older answers show whole. */
+  animatedMessageId: string | null;
+
+  hydrate: (userId: string) => Promise<void>;
+  send: (text: string) => Promise<void>;
+  retry: () => Promise<void>;
+  clear: () => Promise<void>;
+  /** Called by the bubble once the typed-out answer is fully shown. */
+  finishAnimation: (messageId: string) => void;
+};
+
+export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
+  // Bumped whenever the conversation is replaced (account change, clear) so a
+  // late response never lands in a conversation it doesn't belong to.
+  let epoch = 0;
+  let activeRequest: AbortController | null = null;
+
+  const cancelActiveRequest = () => {
+    activeRequest?.abort();
+    activeRequest = null;
+  };
+
+  const persist = () => {
+    const { userId, messages } = get();
+    if (userId) {
+      void saveAiAssistantHistory(userId, messages);
+    }
+  };
+
+  // Sends the conversation as it stands; the last delivered message must be the user's.
+  const requestReply = async () => {
+    const requestMessages = buildRequestMessages(get().messages);
+    if (requestMessages.length === 0) {
+      return;
+    }
+
+    const requestEpoch = epoch;
+    const request = new AbortController();
+    activeRequest = request;
+    set({ isSending: true, errorMessage: null });
+
+    // Created with the first piece of text, then grown in place.
+    let answerId: string | null = null;
+    const appendToAnswer = (text: string) => {
+      if (epoch !== requestEpoch) {
+        return;
+      }
+      if (!answerId) {
+        const answer = createAiAssistantMessage('assistant', text);
+        answerId = answer.id;
+        set((state) => ({
+          messages: [...state.messages, answer],
+          streamingMessageId: answer.id,
+          animatedMessageId: answer.id,
+        }));
+        return;
+      }
+      const id = answerId;
+      set((state) => ({
+        messages: state.messages.map((message) =>
+          message.id === id ? { ...message, content: message.content + text } : message,
+        ),
+      }));
+    };
+
+    try {
+      const response = await streamAiAssistantReply(requestMessages, {
+        signal: request.signal,
+        onDelta: appendToAnswer,
+      });
+      if (epoch !== requestEpoch) {
+        return;
+      }
+      if (!answerId) {
+        appendToAnswer(response.reply);
+      }
+      const id = answerId;
+      // The final reply is the text to keep; the streamed one only had to look right.
+      set((state) => ({
+        messages: state.messages.map((message) =>
+          message.id === id ? { ...message, content: response.reply } : message,
+        ),
+        lastContext: response.context,
+        isSending: false,
+        streamingMessageId: null,
+      }));
+      persist();
+    } catch (error) {
+      if (epoch !== requestEpoch) {
+        return;
+      }
+      const partialId = answerId;
+      set((state) => {
+        // A half-written answer is dropped so the question can be retried.
+        const messages = state.messages.filter((message) => message.id !== partialId);
+        const lastIndex = messages.length - 1;
+        if (lastIndex >= 0 && messages[lastIndex].role === 'user') {
+          messages[lastIndex] = { ...messages[lastIndex], status: 'failed' };
+        }
+        return {
+          messages,
+          isSending: false,
+          streamingMessageId: null,
+          animatedMessageId: null,
+          errorMessage: describeAiAssistantError(error as ApiError),
+        };
+      });
+      persist();
+    } finally {
+      if (activeRequest === request) {
+        activeRequest = null;
+      }
+    }
+  };
+
+  return {
+    userId: null,
+    messages: [],
+    isSending: false,
+    isHydrated: false,
+    errorMessage: null,
+    lastContext: null,
+    streamingMessageId: null,
+    animatedMessageId: null,
+
+    hydrate: async (userId) => {
+      if (get().userId === userId && get().isHydrated) {
+        return;
+      }
+      epoch += 1;
+      cancelActiveRequest();
+      set({
+        userId,
+        messages: [],
+        isHydrated: false,
+        isSending: false,
+        errorMessage: null,
+        lastContext: null,
+        streamingMessageId: null,
+        animatedMessageId: null,
+      });
+      const messages = await loadAiAssistantHistory(userId);
+      if (get().userId === userId) {
+        set({ messages, isHydrated: true });
+      }
+    },
+
+    send: async (text) => {
+      const content = text.trim();
+      if (!content || get().isSending || !get().userId) {
+        return;
+      }
+      set((state) => ({
+        messages: [...state.messages, createAiAssistantMessage('user', content)],
+      }));
+      persist();
+      await requestReply();
+    },
+
+    retry: async () => {
+      if (get().isSending) {
+        return;
+      }
+      const messages = get().messages;
+      const last = messages[messages.length - 1];
+      if (!last || last.role !== 'user' || last.status !== 'failed') {
+        return;
+      }
+      set({
+        messages: [...messages.slice(0, -1), { ...last, status: 'sent' }],
+      });
+      await requestReply();
+    },
+
+    clear: async () => {
+      const { userId } = get();
+      epoch += 1;
+      cancelActiveRequest();
+      set({
+        messages: [],
+        errorMessage: null,
+        lastContext: null,
+        isSending: false,
+        streamingMessageId: null,
+        animatedMessageId: null,
+      });
+      if (userId) {
+        await clearAiAssistantHistory(userId);
+      }
+    },
+
+    finishAnimation: (messageId) => {
+      if (get().animatedMessageId === messageId && get().streamingMessageId !== messageId) {
+        set({ animatedMessageId: null });
+      }
+    },
+  };
+});
