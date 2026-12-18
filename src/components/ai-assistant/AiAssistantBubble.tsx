@@ -7,7 +7,9 @@ import {
   getAiAssistantCards,
   stripAiAssistantCardLines,
 } from '../../utils/aiAssistantParts';
+import { splitAiAssistantReferences } from '../../utils/aiAssistantReferences';
 import { AiAssistantMessageParts } from './AiAssistantMessageParts';
+import { AiAssistantReferences } from './AiAssistantReferences';
 import { AiAssistantTypingDots } from './AiAssistantTypingDots';
 import { useTypewriter } from './useTypewriter';
 
@@ -37,6 +39,12 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
     );
     const { visibleText, caughtUp, skip } = useTypewriter(content, animate);
     const typing = animate && (!caughtUp || streaming);
+    // General answers end with sources; they go under the text as a footnote.
+    const references = useMemo(
+      () => (isUser ? null : splitAiAssistantReferences(visibleText)),
+      [isUser, visibleText],
+    );
+    const shownText = references ? references.body : visibleText;
 
     useEffect(() => {
       if (animate && caughtUp && !streaming) {
@@ -57,16 +65,19 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
             // The answer has started but no words have arrived yet.
             <AiAssistantTypingDots />
           ) : (
-            <Text
-              selectable
-              onPress={typing ? skip : undefined}
-              style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
-              accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
-              accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
-            >
-              {visibleText}
-              {typing ? <Text style={styles.cursor}> ▍</Text> : null}
-            </Text>
+            <>
+              <Text
+                selectable
+                onPress={typing ? skip : undefined}
+                style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
+                accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
+                accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
+              >
+                {shownText}
+                {typing && !references ? <Text style={styles.cursor}> ▍</Text> : null}
+              </Text>
+              {references ? <AiAssistantReferences references={references} typing={typing} /> : null}
+            </>
           )}
         </View>
       </View>
