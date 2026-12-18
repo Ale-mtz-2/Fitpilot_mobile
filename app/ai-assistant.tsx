@@ -17,6 +17,7 @@ import {
   AiAssistantBubble,
   AiAssistantTypingBubble,
 } from '../src/components/ai-assistant/AiAssistantBubble';
+import { AiAssistantAnswerActions } from '../src/components/ai-assistant/AiAssistantAnswerActions';
 import { AiAssistantComposer } from '../src/components/ai-assistant/AiAssistantComposer';
 import { ProtectedRoute } from '../src/components/common';
 import { useAuthStore } from '../src/store/authStore';
@@ -44,6 +45,7 @@ function AiAssistantScreen() {
   const send = useAiAssistantStore((state) => state.send);
   const retry = useAiAssistantStore((state) => state.retry);
   const clear = useAiAssistantStore((state) => state.clear);
+  const rate = useAiAssistantStore((state) => state.rate);
 
   const listRef = useRef<FlatList<AiAssistantMessage>>(null);
 
@@ -71,6 +73,13 @@ function AiAssistantScreen() {
   const missingContext = describeUnavailableContext(lastContext);
 
   const isEmpty = isHydrated && messages.length === 0;
+  const lastMessageId = messages[messages.length - 1]?.id;
+
+  const handleQuickReply = useCallback((text: string) => void send(text), [send]);
+  const handleRate = useCallback(
+    (messageId: string, rating: 'positive' | 'negative') => void rate(messageId, rating),
+    [rate],
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -109,14 +118,27 @@ function AiAssistantScreen() {
           ref={listRef}
           data={messages}
           keyExtractor={(item) => item.id}
-          extraData={`${animatedMessageId}|${streamingMessageId}`}
+          extraData={`${animatedMessageId}|${streamingMessageId}|${isSending}|${lastMessageId}`}
           renderItem={({ item }) => (
-            <AiAssistantBubble
-              message={item}
-              animate={item.id === animatedMessageId}
-              streaming={item.id === streamingMessageId}
-              onAnimationEnd={finishAnimation}
-            />
+            <View>
+              <AiAssistantBubble
+                message={item}
+                animate={item.id === animatedMessageId}
+                streaming={item.id === streamingMessageId}
+                onAnimationEnd={finishAnimation}
+              />
+              {item.role === 'assistant' &&
+              item.id !== streamingMessageId &&
+              item.id !== animatedMessageId ? (
+                <AiAssistantAnswerActions
+                  message={item}
+                  showQuickReplies={item.id === lastMessageId}
+                  disabled={isSending || !isHydrated}
+                  onQuickReply={handleQuickReply}
+                  onRate={handleRate}
+                />
+              ) : null}
+            </View>
           )}
           contentContainerStyle={styles.listContent}
           keyboardShouldPersistTaps="handled"

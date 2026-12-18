@@ -17,8 +17,10 @@ import {
 } from '../utils/aiAssistant';
 import {
   AI_ASSISTANT_UI_CAPABILITIES,
+  sanitizeAiAssistantGenerationId,
   sanitizeAiAssistantPart,
   sanitizeAiAssistantParts,
+  sanitizeAiAssistantQuickReplies,
 } from '../utils/aiAssistantParts';
 import {
   createServerSentEventParser,
@@ -27,6 +29,7 @@ import {
 import type { ApiError } from '../types';
 import type {
   AiAssistantContextStatuses,
+  AiAssistantFeedbackRating,
   AiAssistantMessage,
   AiAssistantReply,
   AiAssistantRequestMessage,
@@ -49,11 +52,26 @@ const requestBody = (messages: AiAssistantRequestMessage[]) => ({
   ui_capabilities: uiCapabilities(),
 });
 
-/** Keeps only the parts this app can draw, or none. */
+/**
+ * Keeps only the parts this app can draw, and the quick replies and
+ * generation id when they are well formed; absent fields stay absent.
+ */
 const withSafeParts = (reply: AiAssistantReply): AiAssistantReply => {
   const parts = sanitizeAiAssistantParts(reply.parts);
-  const { parts: _received, ...rest } = reply;
-  return parts ? { ...rest, parts } : rest;
+  const quickReplies = sanitizeAiAssistantQuickReplies(reply.quick_replies);
+  const generationId = sanitizeAiAssistantGenerationId(reply.generation_id);
+  const {
+    parts: _parts,
+    quick_replies: _quickReplies,
+    generation_id: _generationId,
+    ...rest
+  } = reply;
+  return {
+    ...rest,
+    ...(parts ? { parts } : {}),
+    ...(quickReplies ? { quick_replies: quickReplies } : {}),
+    ...(generationId ? { generation_id: generationId } : {}),
+  };
 };
 
 export const sendAiAssistantMessages = async (messages: AiAssistantRequestMessage[]) =>
@@ -249,6 +267,25 @@ export const streamAiAssistantReply = async (
     clearTimeout(idleTimer);
     handlers.signal?.removeEventListener('abort', abort);
   }
+};
+
+// What the backend keeps of the answer next to the rating.
+const MAX_FEEDBACK_REPLY_LENGTH = 8000;
+
+/**
+ * The client's thumbs up or down on one answer (POST /ai-assistant/feedback).
+ * Rating the same answer again replaces the earlier rating.
+ */
+export const sendAiAssistantFeedback = async (input: {
+  generationId: string;
+  rating: AiAssistantFeedbackRating;
+  reply: string;
+}): Promise<void> => {
+  await nutritionClient.post('/ai-assistant/feedback', {
+    generation_id: input.generationId,
+    rating: input.rating,
+    reply: input.reply.slice(0, MAX_FEEDBACK_REPLY_LENGTH),
+  });
 };
 
 const historyKey = (userId: number | string) => `${HISTORY_KEY_PREFIX}${userId}`;

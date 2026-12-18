@@ -3,9 +3,11 @@ import {
   AI_ASSISTANT_UI_VALIDATORS,
   type AiAssistantKnownUiKey,
 } from '../../../utils/aiAssistantParts';
+import { ExerciseListCard } from './ExerciseListCard';
 import { MacroRingsCard } from './MacroRingsCard';
 import { MealCard } from './MealCard';
 import { NextWorkoutCard } from './NextWorkoutCard';
+import { TrendChartCard } from './TrendChartCard';
 
 type CardComponent = React.ComponentType<{ props: never; summary: string }>;
 
@@ -29,5 +31,13 @@ export const AI_ASSISTANT_CARD_REGISTRY: Record<
   'next_workout@1': {
     validate: AI_ASSISTANT_UI_VALIDATORS['next_workout@1'],
     Component: NextWorkoutCard as CardComponent,
+  },
+  'exercise_list@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['exercise_list@1'],
+    Component: ExerciseListCard as CardComponent,
+  },
+  'trend_chart@1': {
+    validate: AI_ASSISTANT_UI_VALIDATORS['trend_chart@1'],
+    Component: TrendChartCard as CardComponent,
   },
 };

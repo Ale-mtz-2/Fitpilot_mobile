@@ -1,4 +1,7 @@
 import type {
+  ExerciseListItemV1,
+  ExerciseListPropsV1,
+  TrendChartPropsV1,
   AiAssistantMealItemV1,
   AiAssistantNutrientsV1,
   AiAssistantPart,
@@ -182,6 +185,127 @@ export const validateNextWorkoutV1 = (value: unknown): NextWorkoutPropsV1 | null
   };
 };
 
+const EXERCISE_PHASES = ['warmup', 'main', 'cooldown'] as const;
+const LIST_STATUSES = ['pending', 'in_progress', 'abandoned', 'completed'] as const;
+const MAX_EXERCISES = 20;
+
+/** A whole number, null when absent, undefined when malformed. */
+const optionalWhole = (value: unknown): number | null | undefined => {
+  if (value === null || value === undefined) return null;
+  return wholeNumber(value) ?? undefined;
+};
+
+const exerciseItem = (value: unknown): ExerciseListItemV1 | null => {
+  if (!isObject(value)) return null;
+  const name = text(value.name);
+  const phase = EXERCISE_PHASES.find((entry) => entry === value.phase);
+  const sets = optionalWhole(value.sets);
+  const reps = textOrNull(value.reps);
+  const duration = optionalWhole(value.duration_seconds);
+  const rest = optionalWhole(value.rest_seconds);
+  const effort = textOrNull(value.effort);
+  if (
+    !name ||
+    !phase ||
+    sets === undefined ||
+    reps === undefined ||
+    duration === undefined ||
+    rest === undefined ||
+    effort === undefined
+  ) {
+    return null;
+  }
+  return {
+    name,
+    phase,
+    sets,
+    reps,
+    duration_seconds: duration,
+    rest_seconds: rest,
+    effort,
+  };
+};
+
+export const validateExerciseListV1 = (value: unknown): ExerciseListPropsV1 | null => {
+  if (!isObject(value)) return null;
+  const sessionName = text(value.session_name);
+  const programName = textOrNull(value.program_name);
+  const focus = textOrNull(value.focus);
+  const scheduled =
+    value.scheduled_date === null || value.scheduled_date === undefined
+      ? null
+      : dateKey(value.scheduled_date);
+  const status = LIST_STATUSES.find((entry) => entry === value.status);
+  const exerciseCount = wholeNumber(value.exercise_count);
+  const totalSets = optionalWhole(value.total_sets);
+  if (
+    !sessionName ||
+    programName === undefined ||
+    focus === undefined ||
+    (scheduled === null && value.scheduled_date != null) ||
+    !status ||
+    exerciseCount === null ||
+    totalSets === undefined ||
+    !Array.isArray(value.exercises) ||
+    value.exercises.length === 0
+  ) {
+    return null;
+  }
+  const exercises = value.exercises.slice(0, MAX_EXERCISES).map(exerciseItem);
+  if (exercises.some((item) => item === null)) return null;
+  return {
+    program_name: programName,
+    session_name: sessionName,
+    focus,
+    scheduled_date: scheduled,
+    status,
+    exercises: exercises as ExerciseListItemV1[],
+    exercise_count: Math.max(exerciseCount, exercises.length),
+    total_sets: totalSets,
+  };
+};
+
+const TREND_METRICS = ['weight_kg', 'body_fat_pct', 'muscle_mass_kg', 'waist_cm', 'hip_cm'] as const;
+const TREND_RANGES = ['1m', '3m', '6m', '1y', 'all'] as const;
+const TREND_UNITS = ['kg', '%', 'cm'] as const;
+const MAX_TREND_POINTS = 60;
+
+const finite = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+export const validateTrendChartV1 = (value: unknown): TrendChartPropsV1 | null => {
+  if (!isObject(value)) return null;
+  const metric = TREND_METRICS.find((entry) => entry === value.metric);
+  const range = TREND_RANGES.find((entry) => entry === value.range);
+  const unit = TREND_UNITS.find((entry) => entry === value.unit);
+  const label = text(value.label, 40);
+  const first = finite(value.first);
+  const last = finite(value.last);
+  const change = finite(value.change);
+  if (
+    !metric ||
+    !range ||
+    !unit ||
+    !label ||
+    first === null ||
+    last === null ||
+    change === null ||
+    !Array.isArray(value.points)
+  ) {
+    return null;
+  }
+  const points: TrendChartPropsV1['points'] = [];
+  for (const point of value.points.slice(0, MAX_TREND_POINTS)) {
+    const date = isObject(point) ? dateKey(point.date) : null;
+    const pointValue = isObject(point) ? finite(point.value) : null;
+    if (!date || pointValue === null) return null;
+    points.push({ date, value: pointValue });
+  }
+  // A trend needs two points to be a line.
+  if (points.length < 2) return null;
+  return { metric, label, unit, range, points, first, last, change };
+};
+
 /**
  * Every card this app can draw, by "component@version". It is also what the
  * app announces to the backend as ui_capabilities.
@@ -190,6 +314,8 @@ export const AI_ASSISTANT_UI_VALIDATORS = {
   'macro_rings@1': validateMacroRingsV1,
   'meal_card@1': validateMealCardV1,
   'next_workout@1': validateNextWorkoutV1,
+  'exercise_list@1': validateExerciseListV1,
+  'trend_chart@1': validateTrendChartV1,
 } as const;
 
 export type AiAssistantKnownUiKey = keyof typeof AI_ASSISTANT_UI_VALIDATORS;
@@ -294,3 +420,89 @@ export const aiAssistantTargetProgress = (
   if (value === null || target === null || target <= 0) return null;
   return Math.max(0, Math.min(1, value / target));
 };
+
+const PHASE_LABELS: Record<ExerciseListItemV1['phase'], string> = {
+  warmup: 'Calentamiento',
+  main: 'Principal',
+  cooldown: 'Enfriamiento',
+};
+
+export const describeAiAssistantExercisePhase = (phase: ExerciseListItemV1['phase']) =>
+  PHASE_LABELS[phase];
+
+const describeSeconds = (seconds: number): string => {
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
+};
+
+/** One exercise's prescription as the card shows it: "3 × 8-12 · RIR 1-2 · 90 s". */
+export const describeAiAssistantExercise = (exercise: ExerciseListItemV1): string => {
+  const work = exercise.reps
+    ? exercise.reps
+    : exercise.duration_seconds !== null
+      ? describeSeconds(exercise.duration_seconds)
+      : null;
+  const volume =
+    exercise.sets !== null && work
+      ? `${exercise.sets} × ${work}`
+      : exercise.sets !== null
+        ? `${exercise.sets} ${exercise.sets === 1 ? 'serie' : 'series'}`
+        : work;
+  return [
+    volume,
+    exercise.effort,
+    exercise.rest_seconds ? `${describeSeconds(exercise.rest_seconds)} desc.` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+};
+
+const RANGE_LABELS: Record<TrendChartPropsV1['range'], string> = {
+  '1m': 'Último mes',
+  '3m': 'Últimos 3 meses',
+  '6m': 'Últimos 6 meses',
+  '1y': 'Último año',
+  all: 'Todo tu historial',
+};
+
+export const describeAiAssistantTrendRange = (range: TrendChartPropsV1['range']) =>
+  RANGE_LABELS[range];
+
+const formatMeasure = (value: number) =>
+  Number.isInteger(value) ? String(value) : value.toFixed(1);
+
+/** "82.4 kg" with the unit spaced as the app writes it ("18.2 %" stays "18.2%"). */
+export const formatAiAssistantMeasure = (value: number, unit: TrendChartPropsV1['unit']) =>
+  unit === '%' ? `${formatMeasure(value)}%` : `${formatMeasure(value)} ${unit}`;
+
+/** "−1.2 kg", "+0.5 cm" or "Sin cambio". */
+export const describeAiAssistantTrendChange = (
+  change: number,
+  unit: TrendChartPropsV1['unit'],
+): string => {
+  if (Math.abs(change) < 0.05) return 'Sin cambio';
+  const sign = change > 0 ? '+' : '−';
+  return `${sign}${formatAiAssistantMeasure(Math.abs(change), unit)}`;
+};
+
+const MAX_QUICK_REPLIES = 3;
+const MAX_QUICK_REPLY_LENGTH = 80;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The follow-up questions to offer, or undefined when there are none. */
+export const sanitizeAiAssistantQuickReplies = (value: unknown): string[] | undefined => {
+  if (!Array.isArray(value)) return undefined;
+  const replies: string[] = [];
+  for (const entry of value) {
+    const reply = text(entry, MAX_QUICK_REPLY_LENGTH);
+    if (reply && !replies.includes(reply)) replies.push(reply);
+    if (replies.length === MAX_QUICK_REPLIES) break;
+  }
+  return replies.length ? replies : undefined;
+};
+
+/** The answer's id in the backend's usage log, or undefined. */
+export const sanitizeAiAssistantGenerationId = (value: unknown): string | undefined =>
+  typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : undefined;

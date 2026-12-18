@@ -17,7 +17,15 @@ export type AiAssistantMessage = {
    * card) because it is what goes back to the model as history.
    */
   parts?: AiAssistantPart[];
+  /** Id of the answer in the backend's usage log; what feedback refers to. */
+  generationId?: string;
+  /** Follow-up questions the backend offers after this answer (at most 3). */
+  quickReplies?: string[];
+  /** The client's thumbs up or down on this answer. */
+  feedback?: AiAssistantFeedbackRating;
 };
+
+export type AiAssistantFeedbackRating = 'positive' | 'negative';
 
 export type AiAssistantRequestMessage = {
   role: AiAssistantRole;
@@ -37,4 +45,8 @@ export type AiAssistantReply = {
   context: AiAssistantContextStatuses;
   /** Only when the app sent ui_capabilities and the backend knows cards. */
   parts?: AiAssistantPart[];
+  /** Follow-up questions for the client to tap; only with cards. */
+  quick_replies?: string[];
+  /** Id of this answer in the backend's usage log. */
+  generation_id?: string;
 };

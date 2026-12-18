@@ -6,7 +6,12 @@ import type {
   AiAssistantRequestMessage,
   AiAssistantRole,
 } from '../types/aiAssistant';
-import { sanitizeAiAssistantParts, stripAiAssistantCardLines } from './aiAssistantParts';
+import {
+  sanitizeAiAssistantGenerationId,
+  sanitizeAiAssistantParts,
+  sanitizeAiAssistantQuickReplies,
+  stripAiAssistantCardLines,
+} from './aiAssistantParts';
 
 /** Mirrors the backend limits (ai-assistant DTO). */
 export const AI_ASSISTANT_MAX_REQUEST_MESSAGES = 20;
@@ -56,6 +61,23 @@ const isRole = (value: unknown): value is AiAssistantRole =>
   value === 'user' || value === 'assistant';
 
 /** Defensive parse of whatever was persisted; drops anything malformed. */
+/** What an answer keeps besides its text and cards, when well formed. */
+const answerExtras = (
+  candidate: Partial<AiAssistantMessage>,
+): Pick<AiAssistantMessage, 'generationId' | 'quickReplies' | 'feedback'> => {
+  const generationId = sanitizeAiAssistantGenerationId(candidate.generationId);
+  const quickReplies = sanitizeAiAssistantQuickReplies(candidate.quickReplies);
+  const feedback =
+    candidate.feedback === 'positive' || candidate.feedback === 'negative'
+      ? candidate.feedback
+      : undefined;
+  return {
+    ...(generationId ? { generationId } : {}),
+    ...(quickReplies ? { quickReplies } : {}),
+    ...(generationId && feedback ? { feedback } : {}),
+  };
+};
+
 export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => {
   if (!Array.isArray(value)) {
     return [];
@@ -85,6 +107,7 @@ export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => 
       // A message that was in flight when the app closed never got an answer.
       status: candidate.status === 'failed' ? 'failed' : 'sent',
       ...(parts ? { parts } : {}),
+      ...(candidate.role === 'assistant' ? answerExtras(candidate) : {}),
     });
   }
 

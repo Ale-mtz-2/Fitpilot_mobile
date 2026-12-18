@@ -61,10 +61,56 @@ export type NextWorkoutPropsV1 = {
   total_sessions: number;
 };
 
+export type ExerciseListItemV1 = {
+  name: string;
+  phase: 'warmup' | 'main' | 'cooldown';
+  sets: number | null;
+  /** "8-12", "10" or null when the exercise goes by time. */
+  reps: string | null;
+  duration_seconds: number | null;
+  rest_seconds: number | null;
+  /** "RIR 1-2", "RPE 8" or "70%"; null when not prescribed. */
+  effort: string | null;
+};
+
+/** exercise_list@1: the exercises of one training session. */
+export type ExerciseListPropsV1 = {
+  program_name: string | null;
+  session_name: string;
+  focus: string | null;
+  scheduled_date: string | null;
+  status: 'pending' | 'in_progress' | 'abandoned' | 'completed';
+  /** At most 20, in the program order; exercise_count says how many exist. */
+  exercises: ExerciseListItemV1[];
+  exercise_count: number;
+  total_sets: number | null;
+};
+
+export type TrendMetric = 'weight_kg' | 'body_fat_pct' | 'muscle_mass_kg' | 'waist_cm' | 'hip_cm';
+
+export type TrendRange = '1m' | '3m' | '6m' | '1y' | 'all';
+
+/** trend_chart@1: one body measurement over time. */
+export type TrendChartPropsV1 = {
+  metric: TrendMetric;
+  /** Spanish label, e.g. "Peso". */
+  label: string;
+  unit: 'kg' | '%' | 'cm';
+  range: TrendRange;
+  /** Oldest first, at most 60; dates are YYYY-MM-DD. */
+  points: { date: string; value: number }[];
+  first: number;
+  last: number;
+  /** last - first, rounded to one decimal. */
+  change: number;
+};
+
 export type AiAssistantUiPropsByComponent = {
   macro_rings: { 1: MacroRingsPropsV1 };
   meal_card: { 1: MealCardPropsV1 };
   next_workout: { 1: NextWorkoutPropsV1 };
+  exercise_list: { 1: ExerciseListPropsV1 };
+  trend_chart: { 1: TrendChartPropsV1 };
 };
 
 export type AiAssistantUiComponent = keyof AiAssistantUiPropsByComponent;

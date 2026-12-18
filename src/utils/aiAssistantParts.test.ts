@@ -80,7 +80,13 @@ describe('card validators', () => {
   });
 
   it('announces every card it can draw', () => {
-    expect(AI_ASSISTANT_UI_CAPABILITIES).toEqual(['macro_rings@1', 'meal_card@1', 'next_workout@1']);
+    expect(AI_ASSISTANT_UI_CAPABILITIES).toEqual([
+      'macro_rings@1',
+      'meal_card@1',
+      'next_workout@1',
+      'exercise_list@1',
+      'trend_chart@1',
+    ]);
   });
 });
 

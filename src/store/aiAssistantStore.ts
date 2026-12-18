@@ -3,6 +3,7 @@ import {
   clearAiAssistantHistory,
   loadAiAssistantHistory,
   saveAiAssistantHistory,
+  sendAiAssistantFeedback,
   streamAiAssistantReply,
 } from '../services/aiAssistant';
 import {
@@ -10,8 +11,15 @@ import {
   createAiAssistantMessage,
   describeAiAssistantError,
 } from '../utils/aiAssistant';
-import { insertAiAssistantStreamedCard } from '../utils/aiAssistantParts';
-import type { AiAssistantContextStatuses, AiAssistantMessage } from '../types/aiAssistant';
+import {
+  insertAiAssistantStreamedCard,
+  stripAiAssistantCardLines,
+} from '../utils/aiAssistantParts';
+import type {
+  AiAssistantContextStatuses,
+  AiAssistantFeedbackRating,
+  AiAssistantMessage,
+} from '../types/aiAssistant';
 import type { AiAssistantUiPart } from '../types/aiAssistantUi';
 import type { ApiError } from '../types';
 
@@ -35,6 +43,11 @@ type AiAssistantState = {
   clear: () => Promise<void>;
   /** Called by the bubble once the typed-out answer is fully shown. */
   finishAnimation: (messageId: string) => void;
+  /**
+   * Thumbs up or down on an answer. Shown at once; taken back if the backend
+   * does not accept it. Tapping the same rating again does nothing.
+   */
+  rate: (messageId: string, rating: AiAssistantFeedbackRating) => Promise<void>;
 };
 
 export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
@@ -119,9 +132,13 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
         messages: state.messages.map((message) => {
           if (message.id !== id) return message;
           const { parts: _streamed, ...rest } = message;
-          return response.parts
-            ? { ...rest, content: response.reply, parts: response.parts }
-            : { ...rest, content: response.reply };
+          return {
+            ...rest,
+            content: response.reply,
+            ...(response.parts ? { parts: response.parts } : {}),
+            ...(response.generation_id ? { generationId: response.generation_id } : {}),
+            ...(response.quick_replies ? { quickReplies: response.quick_replies } : {}),
+          };
         }),
         lastContext: response.context,
         isSending: false,
@@ -235,6 +252,39 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
     finishAnimation: (messageId) => {
       if (get().animatedMessageId === messageId && get().streamingMessageId !== messageId) {
         set({ animatedMessageId: null });
+      }
+    },
+
+    rate: async (messageId, rating) => {
+      const message = get().messages.find((entry) => entry.id === messageId);
+      if (!message?.generationId || message.role !== 'assistant' || message.feedback === rating) {
+        return;
+      }
+      const previous = message.feedback;
+      const requestEpoch = epoch;
+      const setFeedback = (feedback: AiAssistantFeedbackRating | undefined) => {
+        set((state) => ({
+          messages: state.messages.map((entry) => {
+            if (entry.id !== messageId) return entry;
+            const { feedback: _old, ...rest } = entry;
+            return feedback ? { ...rest, feedback } : rest;
+          }),
+        }));
+        persist();
+      };
+      setFeedback(rating);
+      try {
+        await sendAiAssistantFeedback({
+          generationId: message.generationId,
+          rating,
+          reply: stripAiAssistantCardLines(message.content),
+        });
+      } catch {
+        // The rating is a nicety: if it did not reach the backend, show it as
+        // it was so the client can try again.
+        if (epoch === requestEpoch) {
+          setFeedback(previous);
+        }
       }
     },
   };
