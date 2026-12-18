@@ -56,7 +56,8 @@
         "EXPO_PUBLIC_TERMS_URL": "https://pro.fitpilot.fit/es/terms",
         "EXPO_PUBLIC_PRIVACY_URL": "https://pro.fitpilot.fit/es/privacy",
         "EXPO_PUBLIC_CLIENT_FORGOT_PASSWORD_URL": "https://app.fitpilot.fit/auth/forgot-password",
-        "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://app.fitpilot.fit/account-deletion"
+        "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://app.fitpilot.fit/account-deletion",
+        "EXPO_PUBLIC_PROGRESS_MEDIA_ENABLED": "true"
       }
     }
   },
