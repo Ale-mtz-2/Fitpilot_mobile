@@ -1,8 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import type { AiAssistantMessage } from '../../types/aiAssistant';
+import {
+  getAiAssistantCards,
+  stripAiAssistantCardLines,
+} from '../../utils/aiAssistantParts';
+import { AiAssistantMessageParts } from './AiAssistantMessageParts';
 import { useTypewriter } from './useTypewriter';
 
 type Props = {
@@ -19,7 +24,17 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
   ({ message, animate = false, streaming = false, onAnimationEnd }) => {
     const styles = useThemedStyles(createStyles);
     const isUser = message.role === 'user';
-    const { visibleText, caughtUp, skip } = useTypewriter(message.content, animate);
+    // The answer's cards go above its text, and the "[Tarjeta: …]" lines the
+    // backend keeps for the model's memory never reach the client's eyes.
+    const cards = useMemo(
+      () => (isUser ? [] : getAiAssistantCards(message.parts)),
+      [isUser, message.parts],
+    );
+    const content = useMemo(
+      () => (isUser ? message.content : stripAiAssistantCardLines(message.content)),
+      [isUser, message.content],
+    );
+    const { visibleText, caughtUp, skip } = useTypewriter(content, animate);
     const typing = animate && (!caughtUp || streaming);
 
     useEffect(() => {
@@ -28,7 +43,7 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       }
     }, [animate, caughtUp, streaming, message.id, onAnimationEnd]);
 
-    return (
+    const bubble = (
       <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
         <View
           style={[
@@ -41,13 +56,21 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
             selectable
             onPress={typing ? skip : undefined}
             style={[styles.text, isUser ? styles.textUser : styles.textAssistant]}
-            accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${message.content}`}
+            accessibilityLabel={`${isUser ? 'Tú' : 'Asistente'}: ${content}`}
             accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
           >
             {visibleText}
             {typing ? <Text style={styles.cursor}> ▍</Text> : null}
           </Text>
         </View>
+      </View>
+    );
+
+    if (!cards.length) return bubble;
+    return (
+      <View>
+        <AiAssistantMessageParts cards={cards} />
+        {content || typing ? bubble : null}
       </View>
     );
   },

@@ -10,7 +10,9 @@ import {
   createAiAssistantMessage,
   describeAiAssistantError,
 } from '../utils/aiAssistant';
+import { insertAiAssistantStreamedCard } from '../utils/aiAssistantParts';
 import type { AiAssistantContextStatuses, AiAssistantMessage } from '../types/aiAssistant';
+import type { AiAssistantUiPart } from '../types/aiAssistantUi';
 import type { ApiError } from '../types';
 
 type AiAssistantState = {
@@ -65,14 +67,16 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
     activeRequest = request;
     set({ isSending: true, errorMessage: null });
 
-    // Created with the first piece of text, then grown in place.
+    // Created with the first card or piece of text, then grown in place.
     let answerId: string | null = null;
-    const appendToAnswer = (text: string) => {
+    const updateAnswer = (
+      change: (message: AiAssistantMessage) => AiAssistantMessage,
+    ) => {
       if (epoch !== requestEpoch) {
         return;
       }
       if (!answerId) {
-        const answer = createAiAssistantMessage('assistant', text);
+        const answer = change(createAiAssistantMessage('assistant', ''));
         answerId = answer.id;
         set((state) => ({
           messages: [...state.messages, answer],
@@ -83,15 +87,23 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
       }
       const id = answerId;
       set((state) => ({
-        messages: state.messages.map((message) =>
-          message.id === id ? { ...message, content: message.content + text } : message,
-        ),
+        messages: state.messages.map((message) => (message.id === id ? change(message) : message)),
       }));
     };
+    const appendToAnswer = (text: string) =>
+      updateAnswer((message) => ({ ...message, content: message.content + text }));
+    // Cards come whole, before the text; they are dropped with the answer if
+    // the stream breaks before `done`.
+    const addCard = (part: AiAssistantUiPart, index: number) =>
+      updateAnswer((message) => ({
+        ...message,
+        parts: insertAiAssistantStreamedCard(message.parts, part, index),
+      }));
 
     try {
       const response = await streamAiAssistantReply(requestMessages, {
         signal: request.signal,
+        onPart: addCard,
         onDelta: appendToAnswer,
       });
       if (epoch !== requestEpoch) {
@@ -101,11 +113,16 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => {
         appendToAnswer(response.reply);
       }
       const id = answerId;
-      // The final reply is the text to keep; the streamed one only had to look right.
+      // The final reply and parts are what to keep; the streamed ones only had
+      // to look right.
       set((state) => ({
-        messages: state.messages.map((message) =>
-          message.id === id ? { ...message, content: response.reply } : message,
-        ),
+        messages: state.messages.map((message) => {
+          if (message.id !== id) return message;
+          const { parts: _streamed, ...rest } = message;
+          return response.parts
+            ? { ...rest, content: response.reply, parts: response.parts }
+            : { ...rest, content: response.reply };
+        }),
         lastContext: response.context,
         isSending: false,
         streamingMessageId: null,

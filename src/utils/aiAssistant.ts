@@ -6,6 +6,7 @@ import type {
   AiAssistantRequestMessage,
   AiAssistantRole,
 } from '../types/aiAssistant';
+import { sanitizeAiAssistantParts, stripAiAssistantCardLines } from './aiAssistantParts';
 
 /** Mirrors the backend limits (ai-assistant DTO). */
 export const AI_ASSISTANT_MAX_REQUEST_MESSAGES = 20;
@@ -72,6 +73,10 @@ export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => 
     ) {
       continue;
     }
+    // Only answers carry cards; unknown or malformed ones are dropped and the
+    // text stays.
+    const parts =
+      candidate.role === 'assistant' ? sanitizeAiAssistantParts(candidate.parts) : undefined;
     messages.push({
       id: candidate.id,
       role: candidate.role,
@@ -79,6 +84,7 @@ export const sanitizeStoredMessages = (value: unknown): AiAssistantMessage[] => 
       createdAt: candidate.createdAt,
       // A message that was in flight when the app closed never got an answer.
       status: candidate.status === 'failed' ? 'failed' : 'sent',
+      ...(parts ? { parts } : {}),
     });
   }
 
@@ -152,7 +158,7 @@ export const describeAiAssistantPreview = (
 ): string => {
   const history = messages ?? [];
   for (let index = history.length - 1; index >= 0; index -= 1) {
-    const text = history[index].content.replace(/\s+/g, ' ').trim();
+    const text = stripAiAssistantCardLines(history[index].content).replace(/\s+/g, ' ').trim();
     if (!text) continue;
     return text.length > AI_ASSISTANT_PREVIEW_MAX_LENGTH
       ? `${text.slice(0, AI_ASSISTANT_PREVIEW_MAX_LENGTH - 1).trimEnd()}…`

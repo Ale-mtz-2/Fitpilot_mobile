@@ -1,3 +1,5 @@
+import type { AiAssistantPart } from './aiAssistantUi';
+
 export type AiAssistantRole = 'user' | 'assistant';
 
 export type AiAssistantMessageStatus = 'sent' | 'failed';
@@ -9,6 +11,12 @@ export type AiAssistantMessage = {
   createdAt: string;
   /** Only user messages can fail; a failed one is not sent to the model again until retried. */
   status: AiAssistantMessageStatus;
+  /**
+   * Cards and text in order, for answers from a backend that sends cards.
+   * `content` stays the whole text (with one hidden "[Tarjeta: …]" line per
+   * card) because it is what goes back to the model as history.
+   */
+  parts?: AiAssistantPart[];
 };
 
 export type AiAssistantRequestMessage = {
@@ -27,4 +35,6 @@ export type AiAssistantReply = {
   reply: string;
   model: string;
   context: AiAssistantContextStatuses;
+  /** Only when the app sent ui_capabilities and the backend knows cards. */
+  parts?: AiAssistantPart[];
 };

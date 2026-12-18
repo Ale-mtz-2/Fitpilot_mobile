@@ -16,6 +16,11 @@ import {
   sanitizeStoredMessages,
 } from '../utils/aiAssistant';
 import {
+  AI_ASSISTANT_UI_CAPABILITIES,
+  sanitizeAiAssistantPart,
+  sanitizeAiAssistantParts,
+} from '../utils/aiAssistantParts';
+import {
   createServerSentEventParser,
   type ServerSentEvent,
 } from '../utils/serverSentEvents';
@@ -26,6 +31,7 @@ import type {
   AiAssistantReply,
   AiAssistantRequestMessage,
 } from '../types/aiAssistant';
+import type { AiAssistantUiPart } from '../types/aiAssistantUi';
 
 // LLM answers take longer than the default 30 s request timeout used elsewhere.
 const AI_ASSISTANT_TIMEOUT_MS = 60_000;
@@ -34,16 +40,34 @@ const AI_ASSISTANT_STREAM_IDLE_TIMEOUT_MS = 45_000;
 // Under the shared cache prefix so logout (clearFitpilotPersistentCaches) wipes it.
 const HISTORY_KEY_PREFIX = 'fitpilot:cache:ai-assistant:history:v1:';
 
-export const sendAiAssistantMessages = (messages: AiAssistantRequestMessage[]) =>
-  nutritionClient.post<AiAssistantReply>(
-    '/ai-assistant/chat',
-    { messages, local_date: getTodayDateKey() },
-    { timeout: AI_ASSISTANT_TIMEOUT_MS },
+/** The cards this app can draw; a backend without cards ignores it. */
+const uiCapabilities = () => ({ components: [...AI_ASSISTANT_UI_CAPABILITIES] });
+
+const requestBody = (messages: AiAssistantRequestMessage[]) => ({
+  messages,
+  local_date: getTodayDateKey(),
+  ui_capabilities: uiCapabilities(),
+});
+
+/** Keeps only the parts this app can draw, or none. */
+const withSafeParts = (reply: AiAssistantReply): AiAssistantReply => {
+  const parts = sanitizeAiAssistantParts(reply.parts);
+  const { parts: _received, ...rest } = reply;
+  return parts ? { ...rest, parts } : rest;
+};
+
+export const sendAiAssistantMessages = async (messages: AiAssistantRequestMessage[]) =>
+  withSafeParts(
+    await nutritionClient.post<AiAssistantReply>('/ai-assistant/chat', requestBody(messages), {
+      timeout: AI_ASSISTANT_TIMEOUT_MS,
+    }),
   );
 
 export type AiAssistantStreamHandlers = {
   /** Which context sources the answer uses; arrives before any text. */
   onContext?: (context: AiAssistantContextStatuses) => void;
+  /** A whole card, before any text, with its position among the cards. */
+  onPart?: (part: AiAssistantUiPart, index: number) => void;
   /** Text to append to the answer, as the model writes it. */
   onDelta: (text: string) => void;
   /** Aborting it stops the request; the promise then rejects with code ABORTED. */
@@ -115,7 +139,7 @@ export const streamAiAssistantReply = async (
     }
   };
 
-  const body = JSON.stringify({ messages, local_date: getTodayDateKey() });
+  const body = JSON.stringify(requestBody(messages));
   const open = (token: string | null) =>
     expoFetch(`${getNutritionApiUrl()}/ai-assistant/chat/stream`, {
       method: 'POST',
@@ -167,6 +191,11 @@ export const streamAiAssistantReply = async (
         const data = parseEventData(event);
         if (event.event === 'context') {
           handlers.onContext?.(data.context as AiAssistantContextStatuses);
+        } else if (event.event === 'ui') {
+          const part = sanitizeAiAssistantPart(data.part);
+          if (part?.type === 'ui' && typeof data.index === 'number') {
+            handlers.onPart?.(part, data.index);
+          }
         } else if (event.event === 'delta') {
           if (typeof data.text === 'string' && data.text) {
             handlers.onDelta(data.text);
@@ -174,7 +203,7 @@ export const streamAiAssistantReply = async (
         } else if (event.event === 'done') {
           finished = true;
           if (typeof data.reply === 'string') {
-            result.reply = data as unknown as AiAssistantReply;
+            result.reply = withSafeParts(data as unknown as AiAssistantReply);
           }
         } else if (event.event === 'error') {
           finished = true;
