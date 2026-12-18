@@ -6,6 +6,8 @@ export const NOTIFICATION_CATEGORIES = [
   'recovery_alert',
   'step_goal',
   'trainer_message',
+  'technique_video',
+  'photo_checkin',
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];

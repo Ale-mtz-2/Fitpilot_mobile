@@ -73,9 +73,12 @@ import {
   formatTime,
   getCardioEffectiveSets,
   getExerciseClassLabel,
+  getExerciseName,
 } from '../../src/utils/formatters';
 import { getDashboardContentWidth, getPrimaryScreenHorizontalPadding } from '../../src/utils/layout';
 import { getDayExerciseByProgress, getExecutionKind } from '../../src/utils/workoutSession';
+import { buildTechniqueRouteParams } from '../../src/utils/progressMedia';
+import { PROGRESS_MEDIA_ENABLED } from '../../src/utils/progressMediaFeature';
 
 type SessionItem = {
   exercise: DayExercise;
@@ -689,6 +692,21 @@ export default function WorkoutSessionScreen() {
           }
           onAddSegment={() => actions.addStrengthSegment(index)}
           onRemoveSegment={(segmentIndex) => actions.removeStrengthSegment(index, segmentIndex)}
+          onRecordTechnique={!PROGRESS_MEDIA_ENABLED ? undefined : () =>
+            router.push({
+              pathname: '/progress/technique/new',
+              params: buildTechniqueRouteParams({
+                exerciseId: item.exercise.exercise_id,
+                exerciseName: item.exercise.exercise
+                  ? getExerciseName(item.exercise.exercise)
+                  : item.progress.exercise_name,
+                workoutLogId: workoutLog.id,
+                effortType: item.exercise.effort_type,
+                setNumber,
+                segments: item.progress.sets_data.find((group) => group.set_number === setNumber)?.segments,
+              }),
+            })
+          }
         />
       );
     }

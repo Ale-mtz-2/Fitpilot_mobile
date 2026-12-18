@@ -63,6 +63,8 @@ type ExerciseCardBaseProps = {
   onDeleteSet?: (setNumber: number) => void;
   /** The client tapped the set on screen (rather than the card opening on it). */
   setPicked?: boolean;
+  /** Sends a technique video of the set on screen to the coach. Strength sets, once logged. */
+  onRecordTechnique?: () => void;
 };
 
 type StrengthExerciseCardProps = ExerciseCardBaseProps & {
@@ -591,6 +593,19 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = (props) => {
             disabled={!action.onPress}
             onPress={action.onPress}
             style={styles.action}
+          />
+        ) : null}
+
+        {props.kind === 'strength' && props.onRecordTechnique && isLogged && !awaitingPick ? (
+          <AuroraButton
+            label="Enviar video de técnica"
+            icon="videocam-outline"
+            variant="soft"
+            tone="blue"
+            height={44}
+            disabled={isSaving}
+            onPress={props.onRecordTechnique}
+            style={styles.remove}
           />
         ) : null}
 

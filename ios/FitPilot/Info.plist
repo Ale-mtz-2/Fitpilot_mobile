@@ -54,7 +54,7 @@
       <true/>
     </dict>
     <key>NSCameraUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your camera to let you set your profile picture.</string>
+    <string>Allow $(PRODUCT_NAME) to use your camera for your profile picture, progress photos and technique videos.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>Allow $(PRODUCT_NAME) to access your Face ID biometric data.</string>
     <key>NSHealthShareUsageDescription</key>
@@ -62,9 +62,9 @@
     <key>NSHealthUpdateUsageDescription</key>
     <string>FitPilot puede guardar en Salud los datos de actividad que elijas sincronizar para mantener actualizado tu historial de entrenamiento y progreso.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to record voice notes for chat.</string>
+    <string>Allow $(PRODUCT_NAME) to record voice notes for chat and the sound of your technique videos.</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>Allow $(PRODUCT_NAME) to access your photos to let you set your profile picture.</string>
+    <string>Allow $(PRODUCT_NAME) to access your photos to choose your profile picture, progress photos and technique videos.</string>
     <key>NSUserActivityTypes</key>
     <array>
       <string>$(PRODUCT_BUNDLE_IDENTIFIER).expo.index_route</string>
