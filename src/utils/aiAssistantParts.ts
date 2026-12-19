@@ -17,6 +17,8 @@ import type {
   NextWorkoutPropsV1,
   LiftProgressItemV1,
   LiftProgressPropsV1,
+  AiAssistantSourceV1,
+  SourceListPropsV1,
   LiftRangeV1,
   LiftUnitV1,
   MuscleVolumePropsV1,
@@ -538,6 +540,40 @@ export const describeAiAssistantLiftChange = (change: number, unit: LiftUnitV1) 
     ? 'Sin cambio'
     : `${change > 0 ? '+' : '−'}${formatAiAssistantLift(Math.abs(change), unit)}`;
 
+const MAX_SOURCES = 5;
+// Links only ever go to the DOI resolver or PubMed, whatever the payload says.
+const SOURCE_URL = /^https:\/\/(doi\.org|pubmed\.ncbi\.nlm\.nih\.gov)\/\S+$/;
+
+const sourceItem = (value: unknown): AiAssistantSourceV1 | null => {
+  if (!isObject(value)) return null;
+  const n = wholeNumber(value.n, 1);
+  const citation = text(value.citation, 600);
+  if (!n || !citation || typeof value.verified !== 'boolean') return null;
+  const url = typeof value.url === 'string' && SOURCE_URL.test(value.url) ? value.url : null;
+  const verified = value.verified && url !== null;
+  return {
+    n,
+    citation,
+    verified,
+    title: verified ? text(value.title, 400) : null,
+    authors: verified ? text(value.authors) : null,
+    journal: verified ? text(value.journal) : null,
+    year: verified ? wholeNumber(value.year, 1900) : null,
+    doi: verified ? text(value.doi) : null,
+    pmid: verified ? text(value.pmid, 20) : null,
+    url: verified ? url : null,
+  };
+};
+
+export const validateSourceListV1 = (value: unknown): SourceListPropsV1 | null => {
+  if (!isObject(value) || !Array.isArray(value.sources)) return null;
+  const sources = value.sources
+    .slice(0, MAX_SOURCES)
+    .map(sourceItem)
+    .filter((source): source is AiAssistantSourceV1 => source !== null);
+  return sources.length ? { sources } : null;
+};
+
 /**
  * Every card this app can draw, by "component@version". It is also what the
  * app announces to the backend as ui_capabilities.
@@ -553,6 +589,7 @@ export const AI_ASSISTANT_UI_VALIDATORS = {
   'daily_menu_choice@1': validateDailyMenuChoiceV1,
   'muscle_volume@1': validateMuscleVolumeV1,
   'lift_progress@1': validateLiftProgressV1,
+  'source_list@1': validateSourceListV1,
 } as const;
 
 export type AiAssistantKnownUiKey = keyof typeof AI_ASSISTANT_UI_VALIDATORS;
@@ -604,7 +641,19 @@ export const sanitizeAiAssistantParts = (value: unknown): AiAssistantPart[] | un
 export const getAiAssistantCards = (
   parts: readonly AiAssistantPart[] | null | undefined,
 ): AiAssistantUiPart[] =>
-  (parts ?? []).filter((part): part is AiAssistantUiPart => part.type === 'ui');
+  (parts ?? []).filter(
+    (part): part is AiAssistantUiPart => part.type === 'ui' && part.component !== 'source_list',
+  );
+
+/** The answer's checked references, empty when it has none. */
+export const getAiAssistantSources = (
+  parts: readonly AiAssistantPart[] | null | undefined,
+): AiAssistantSourceV1[] => {
+  for (const part of parts ?? []) {
+    if (part.type === 'ui' && part.component === 'source_list') return part.props.sources;
+  }
+  return [];
+};
 
 const CARD_LINE = /^\[Tarjeta: [^\n]*\]$/;
 
