@@ -33,6 +33,7 @@ import { useAppTheme, useThemedStyles } from '../../theme';
 import { auroraFont, getAuroraTokens } from '../../theme/aurora';
 import { AI_ASSISTANT_SUGGESTIONS, describeUnavailableContext } from '../../utils/aiAssistant';
 import { AI_ASSISTANT_UNTITLED } from '../../utils/aiAssistantConversations';
+import { describeAiAssistantNotice } from '../../utils/aiAssistantNotice';
 import { endsReceivedGroup, formatChatDateLabel, startsChatDay } from '../../utils/chatKit';
 import type { AiAssistantMessage } from '../../types/aiAssistant';
 
@@ -159,6 +160,12 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
     Alert.alert(conversation?.title ?? AI_ASSISTANT_UNTITLED, undefined, options);
   }, [activeConversationId, conversation?.title, handleDelete]);
 
+  const notice = describeAiAssistantNotice(Boolean(conversation?.shared));
+  const showFullNotice = useCallback(
+    () => Alert.alert('Respuestas con IA', notice.full),
+    [notice.full],
+  );
+
   const missingContext = describeUnavailableContext(lastContext);
 
   const isEmpty = isHydrated && !isLoadingMessages && messages.length === 0;
@@ -180,6 +187,7 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
         title={isServer ? (conversation?.title ?? AI_ASSISTANT_UNTITLED) : 'Asistente FitPilot'}
         subtitle={isServer ? 'Asistente FitPilot' : 'Conoce tu dieta y tu entrenamiento'}
         showAiBadge
+        onAiBadgePress={showFullNotice}
         right={
           isServer ? (
             <ChatHeaderButton
@@ -197,12 +205,6 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
           )
         }
       />
-      {/* The AI notice lives in one place, above the chat, not in every answer. */}
-      <Text style={styles.disclaimer}>
-        {conversation?.shared
-          ? 'Respuestas con IA, orientativas. Nada cambia en tu plan hasta que lo confirmas.'
-          : 'Respuestas con IA, orientativas. Tu equipo no ve este chat y nada cambia en tu plan hasta que lo confirmas.'}
-      </Text>
       {isServer && conversation?.shared ? (
         <Pressable
           onPress={() => router.push('/ai-assistant/shares')}
@@ -264,9 +266,14 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
           }}
           scrollEventThrottle={200}
           ListHeaderComponent={
-            isLoadingMessages ? (
-              <ActivityIndicator style={styles.loader} color={aurora.muted} />
-            ) : null
+            <View>
+              {isLoadingMessages ? (
+                <ActivityIndicator style={styles.loader} color={aurora.muted} />
+              ) : null}
+              {/* The AI notice opens the conversation and scrolls away with it;
+                  the IA tag of the header brings the full one back. */}
+              {!olderMessagesBefore ? <Text style={styles.disclaimer}>{notice.short}</Text> : null}
+            </View>
           }
           ListEmptyComponent={
             isEmpty ? (
@@ -333,9 +340,9 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       lineHeight: 16,
       color: aurora.faint,
       textAlign: 'center',
-      paddingHorizontal: 16,
-      paddingTop: 10,
-      paddingBottom: 4,
+      paddingHorizontal: 8,
+      paddingTop: 6,
+      paddingBottom: 12,
     },
     errorText: {
       ...auroraFont('semibold'),
