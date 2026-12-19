@@ -89,6 +89,8 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
     const showSources = sources.length > 0 && !typing;
     const [openSource, setOpenSource] = useState<AiAssistantSourceV1 | null>(null);
     const textPieces = useMemo(() => splitAiAssistantCitations(shownText), [shownText]);
+    // An answer that is only its references has no text to show above them.
+    const hasText = shownText.trim().length > 0 || (typing && !references);
     const time = formatChatTime(message.createdAt);
 
     useEffect(() => {
@@ -130,50 +132,57 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
             <ChatTypingDots identity="copilot" label="El asistente está escribiendo" />
           ) : (
             <>
-              <Text
-                selectable
-                onPress={typing ? skip : undefined}
-                style={[bubbleStyles.text, bubbleStyles.textReceived]}
-                accessibilityLabel={`Asistente: ${content}`}
-                accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
-              >
-                {textPieces.map((piece, index) => {
-                  if (piece.kind === 'text') return piece.text;
-                  const source = showSources
-                    ? sources.find((entry) => entry.n === piece.n && entry.verified)
-                    : undefined;
-                  if (!source) {
+              {hasText ? (
+                <Text
+                  selectable
+                  onPress={typing ? skip : undefined}
+                  style={[bubbleStyles.text, bubbleStyles.textReceived]}
+                  accessibilityLabel={`Asistente: ${content}`}
+                  accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
+                >
+                  {textPieces.map((piece, index) => {
+                    if (piece.kind === 'text') return piece.text;
+                    const source = showSources
+                      ? sources.find((entry) => entry.n === piece.n && entry.verified)
+                      : undefined;
+                    if (!source) {
+                      return (
+                        <Text key={index} style={[styles.cite, { color: aurora.muted }]}>
+                          {` [${piece.n}]`}
+                        </Text>
+                      );
+                    }
                     return (
-                      <Text key={index} style={[styles.cite, { color: aurora.muted }]}>
-                        {` [${piece.n}]`}
-                      </Text>
+                      <React.Fragment key={index}>
+                        {' '}
+                        <Text
+                          onPress={() => setOpenSource(source)}
+                          style={[
+                            styles.cite,
+                            {
+                              color: aurora.tones.blue.ink,
+                              backgroundColor: aurora.tones.blue.soft,
+                            },
+                          ]}
+                          accessibilityRole="link"
+                          accessibilityLabel={`Fuente ${source.n}: ${source.title ?? ''}`}
+                        >
+                          {`\u2009${aiAssistantSourceLabel(source)}\u2009`}
+                        </Text>
+                      </React.Fragment>
                     );
-                  }
-                  return (
-                    <React.Fragment key={index}>
-                      {' '}
-                      <Text
-                        onPress={() => setOpenSource(source)}
-                        style={[
-                          styles.cite,
-                          { color: aurora.tones.blue.ink, backgroundColor: aurora.tones.blue.soft },
-                        ]}
-                        accessibilityRole="link"
-                        accessibilityLabel={`Fuente ${source.n}: ${source.title ?? ''}`}
-                      >
-                        {`\u2009${aiAssistantSourceLabel(source)}\u2009`}
-                      </Text>
-                    </React.Fragment>
-                  );
-                })}
-                {typing && !references ? (
-                  <Text style={{ color: aurora.muted }}> ▍</Text>
-                ) : null}
-              </Text>
+                  })}
+                  {typing && !references ? <Text style={{ color: aurora.muted }}> ▍</Text> : null}
+                </Text>
+              ) : null}
               {showSources ? (
-                <AiAssistantSources sources={sources} note={references?.note ?? null} />
+                <AiAssistantSources
+                  sources={sources}
+                  note={references?.note ?? null}
+                  flush={!hasText}
+                />
               ) : references ? (
-                <AiAssistantReferences references={references} typing={typing} />
+                <AiAssistantReferences references={references} typing={typing} flush={!hasText} />
               ) : null}
               <AiAssistantSourceSheet source={openSource} onClose={() => setOpenSource(null)} />
               {typing ? null : (
