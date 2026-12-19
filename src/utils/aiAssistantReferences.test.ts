@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { splitAiAssistantDois, splitAiAssistantReferences } from './aiAssistantReferences';
+import {
+  aiAssistantStreamingNote,
+  splitAiAssistantDois,
+  splitAiAssistantReferences,
+  trimAiAssistantStreamingTail,
+} from './aiAssistantReferences';
 
 const answer = [
   'La creatina monohidratada a 3-5 g al día es la forma más estudiada.',
@@ -62,5 +67,64 @@ describe('splitAiAssistantDois', () => {
       { kind: 'doi', text: '10.1234/x', url: 'https://doi.org/10.1234/x' },
     ]);
     expect(splitAiAssistantDois('ACSM, 2021')).toEqual([{ kind: 'text', text: 'ACSM, 2021' }]);
+  });
+});
+
+describe('trimAiAssistantStreamingTail', () => {
+  it('drops a citation that is still being written', () => {
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [')).toBe('Es la forma más estudiada');
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [1')).toBe('Es la forma más estudiada');
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [1, ')).toBe('Es la forma más estudiada');
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [1, 2')).toBe(
+      'Es la forma más estudiada',
+    );
+  });
+
+  it('keeps a citation once it is whole', () => {
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [1]')).toBe(
+      'Es la forma más estudiada [1]',
+    );
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [1].')).toBe(
+      'Es la forma más estudiada [1].',
+    );
+  });
+
+  it('drops the first letters of the references heading', () => {
+    expect(trimAiAssistantStreamingTail('Es la forma más estudiada [1].\n\nRefer')).toBe(
+      'Es la forma más estudiada [1].',
+    );
+    expect(trimAiAssistantStreamingTail('Hola.\nreferencias')).toBe('Hola.');
+  });
+
+  it('shows a line once it is not the heading', () => {
+    expect(trimAiAssistantStreamingTail('Hola.\nRec')).toBe('Hola.\nRec');
+    expect(trimAiAssistantStreamingTail('Hola.\nReferencias de tu plan')).toBe(
+      'Hola.\nReferencias de tu plan',
+    );
+  });
+
+  it('leaves plain text alone', () => {
+    expect(trimAiAssistantStreamingTail('Toma 3-5 g al día')).toBe('Toma 3-5 g al día');
+    expect(trimAiAssistantStreamingTail('')).toBe('');
+  });
+});
+
+describe('aiAssistantStreamingNote', () => {
+  it('hides the dash of a reference still arriving', () => {
+    expect(aiAssistantStreamingNote('-')).toBeNull();
+    expect(aiAssistantStreamingNote('• ')).toBeNull();
+    expect(aiAssistantStreamingNote(null)).toBeNull();
+  });
+
+  it('keeps the closing note', () => {
+    expect(aiAssistantStreamingNote('Es información general')).toBe('Es información general');
+  });
+
+  it('works on a partial answer split into its references', () => {
+    const partial = splitAiAssistantReferences(
+      'La creatina ayuda [1].\n\nReferencias:\n- [1] Kreider RB et al., 2017.\n-',
+    );
+    expect(partial?.items).toEqual(['[1] Kreider RB et al., 2017.']);
+    expect(aiAssistantStreamingNote(partial?.note ?? null)).toBeNull();
   });
 });
