@@ -544,6 +544,24 @@ const MAX_SOURCES = 5;
 // Links only ever go to the DOI resolver or PubMed, whatever the payload says.
 const SOURCE_URL = /^https:\/\/(doi\.org|pubmed\.ncbi\.nlm\.nih\.gov)\/\S+$/;
 
+const SITE = /^(?=.{4,100}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+// The icon is drawn from these bytes, never fetched: only a small inline image.
+const SITE_ICON = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+const SITE_ICON_MAX = 17_000;
+
+/** site, site_name and site_icon when the payload has them right. */
+const sourceSite = (value: Record<string, unknown>) => {
+  const site = typeof value.site === 'string' && SITE.test(value.site) ? value.site : null;
+  if (!site) return {};
+  const icon =
+    typeof value.site_icon === 'string' &&
+    value.site_icon.length <= SITE_ICON_MAX &&
+    SITE_ICON.test(value.site_icon)
+      ? value.site_icon
+      : null;
+  return { site, site_name: text(value.site_name, 40) ?? site, site_icon: icon };
+};
+
 const sourceItem = (value: unknown): AiAssistantSourceV1 | null => {
   if (!isObject(value)) return null;
   const n = wholeNumber(value.n, 1);
@@ -562,6 +580,7 @@ const sourceItem = (value: unknown): AiAssistantSourceV1 | null => {
     doi: verified ? text(value.doi) : null,
     pmid: verified ? text(value.pmid, 20) : null,
     url: verified ? url : null,
+    ...(verified ? sourceSite(value) : {}),
   };
 };
 

@@ -127,3 +127,43 @@ export const aiAssistantSourceAuthors = (authors: string | null): string | null 
 /** "doi.org" or "pubmed.ncbi.nlm.nih.gov": where the link opens. */
 export const aiAssistantSourceHost = (url: string | null): string | null =>
   url ? (/^https?:\/\/([^/]+)/i.exec(url)?.[1] ?? null) : null;
+
+export type AiAssistantCitationGroupPiece =
+  | { kind: 'text'; text: string }
+  | { kind: 'cites'; ns: number[] };
+
+/**
+ * Citations side by side ("[1, 2]" or "[1][2]") as one group, so the text
+ * shows one tag for them, "Kreider 2017 +1", as a browser would.
+ */
+export const groupAiAssistantCitations = (
+  pieces: readonly AiAssistantCitationPiece[],
+): AiAssistantCitationGroupPiece[] => {
+  const groups: AiAssistantCitationGroupPiece[] = [];
+  for (const piece of pieces) {
+    if (piece.kind === 'text') {
+      groups.push(piece);
+      continue;
+    }
+    const last = groups[groups.length - 1];
+    if (last?.kind === 'cites') {
+      if (!last.ns.includes(piece.n)) last.ns.push(piece.n);
+    } else {
+      groups.push({ kind: 'cites', ns: [piece.n] });
+    }
+  }
+  return groups;
+};
+
+type SiteLike = {
+  url: string | null;
+  site?: string | null;
+  site_name?: string | null;
+};
+
+/**
+ * "BioMed Central": the site a source opens, by its short name; the host of
+ * its link for a message sent before sites were known.
+ */
+export const aiAssistantSourceSiteName = (source: SiteLike): string | null =>
+  source.site_name || source.site || aiAssistantSourceHost(source.url);

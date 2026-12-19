@@ -10,7 +10,7 @@ import {
   stripAiAssistantCardLines,
 } from '../../utils/aiAssistantParts';
 import {
-  aiAssistantSourceLabel,
+  groupAiAssistantCitations,
   splitAiAssistantCitations,
   splitAiAssistantReferences,
 } from '../../utils/aiAssistantReferences';
@@ -24,6 +24,7 @@ import {
   createChatBubbleStyles,
 } from '../chat-kit';
 import { AiAssistantRatingButtons } from './AiAssistantAnswerActions';
+import { AiAssistantCitationTag } from './AiAssistantCitationTag';
 import { AiAssistantMessageParts } from './AiAssistantMessageParts';
 import { AiAssistantReferences } from './AiAssistantReferences';
 import { AiAssistantSourceSheet } from './AiAssistantSourceSheet';
@@ -87,8 +88,11 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       [isUser, message.parts],
     );
     const showSources = sources.length > 0 && !typing;
-    const [openSource, setOpenSource] = useState<AiAssistantSourceV1 | null>(null);
-    const textPieces = useMemo(() => splitAiAssistantCitations(shownText), [shownText]);
+    const [openSources, setOpenSources] = useState<AiAssistantSourceV1[]>([]);
+    const textPieces = useMemo(
+      () => groupAiAssistantCitations(splitAiAssistantCitations(shownText)),
+      [shownText],
+    );
     const time = formatChatTime(message.createdAt);
 
     useEffect(() => {
@@ -139,30 +143,25 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
               >
                 {textPieces.map((piece, index) => {
                   if (piece.kind === 'text') return piece.text;
-                  const source = showSources
-                    ? sources.find((entry) => entry.n === piece.n && entry.verified)
-                    : undefined;
-                  if (!source) {
+                  const cited = showSources
+                    ? piece.ns
+                        .map((n) => sources.find((entry) => entry.n === n && entry.verified))
+                        .filter((entry): entry is AiAssistantSourceV1 => entry !== undefined)
+                    : [];
+                  if (!cited.length) {
                     return (
                       <Text key={index} style={[styles.cite, { color: aurora.muted }]}>
-                        {` [${piece.n}]`}
+                        {` [${piece.ns.join(', ')}]`}
                       </Text>
                     );
                   }
                   return (
                     <React.Fragment key={index}>
                       {' '}
-                      <Text
-                        onPress={() => setOpenSource(source)}
-                        style={[
-                          styles.cite,
-                          { color: aurora.tones.blue.ink, backgroundColor: aurora.tones.blue.soft },
-                        ]}
-                        accessibilityRole="link"
-                        accessibilityLabel={`Fuente ${source.n}: ${source.title ?? ''}`}
-                      >
-                        {`\u2009${aiAssistantSourceLabel(source)}\u2009`}
-                      </Text>
+                      <AiAssistantCitationTag
+                        sources={cited}
+                        onPress={() => setOpenSources(cited)}
+                      />
                     </React.Fragment>
                   );
                 })}
@@ -175,7 +174,7 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
               ) : references ? (
                 <AiAssistantReferences references={references} typing={typing} />
               ) : null}
-              <AiAssistantSourceSheet source={openSource} onClose={() => setOpenSource(null)} />
+              <AiAssistantSourceSheet sources={openSources} onClose={() => setOpenSources([])} />
               {typing ? null : (
                 <ChatMessageMeta
                   side="received"
