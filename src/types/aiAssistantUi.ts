@@ -221,6 +221,15 @@ export type AiAssistantSourceV1 = {
   pmid: string | null;
   /** https://doi.org/… or https://pubmed.ncbi.nlm.nih.gov/…/ */
   url: string | null;
+  /**
+   * The site the link leads to, "biomedcentral.com". Only on a verified
+   * source whose site was found; absent in messages sent before it existed.
+   */
+  site?: string | null;
+  /** Its short name for the source's tag: "BioMed Central", "PubMed". */
+  site_name?: string | null;
+  /** The site's icon, data:image/png;base64,… (at most 12 KB); null if none. */
+  site_icon?: string | null;
 };
 
 /**

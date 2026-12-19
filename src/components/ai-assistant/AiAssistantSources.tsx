@@ -3,7 +3,11 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { auroraFont, useAurora } from '../../theme/aurora';
 import type { AiAssistantSourceV1 } from '../../types/aiAssistantUi';
-import { aiAssistantSourceAuthors, aiAssistantSourceHost } from '../../utils/aiAssistantReferences';
+import {
+  aiAssistantSourceAuthors,
+  aiAssistantSourceSiteName,
+} from '../../utils/aiAssistantReferences';
+import { AiAssistantSourceIcon } from './AiAssistantSourceIcon';
 
 type Props = {
   sources: AiAssistantSourceV1[];
@@ -35,7 +39,7 @@ export const AiAssistantSources: React.FC<Props> = ({ sources, note, flush = fal
         const meta = [aiAssistantSourceAuthors(source.authors), source.journal, source.year]
           .filter(Boolean)
           .join(' · ');
-        const host = aiAssistantSourceHost(source.url);
+        const site = aiAssistantSourceSiteName(source);
         const badge = (
           <View
             style={[
@@ -59,9 +63,12 @@ export const AiAssistantSources: React.FC<Props> = ({ sources, note, flush = fal
                 <Text selectable style={[styles.citation, { color: aurora.muted }]}>
                   {source.citation}
                 </Text>
-                <Text style={[styles.unverified, { color: aurora.tones.amber.ink }]}>
-                  Sin verificar
-                </Text>
+                <View style={styles.hostRow}>
+                  <AiAssistantSourceIcon source={source} size={14} />
+                  <Text style={[styles.unverified, { color: aurora.tones.amber.ink }]}>
+                    Sin verificar
+                  </Text>
+                </View>
               </View>
             </View>
           );
@@ -93,11 +100,11 @@ export const AiAssistantSources: React.FC<Props> = ({ sources, note, flush = fal
                   {meta}
                 </Text>
               ) : null}
-              {host ? (
+              {site ? (
                 <View style={styles.hostRow}>
-                  <Ionicons name="link-outline" size={12} color={blue.ink} />
+                  <AiAssistantSourceIcon source={source} size={14} />
                   <Text numberOfLines={1} style={[styles.host, { color: blue.ink }]}>
-                    {host}
+                    {site}
                   </Text>
                 </View>
               ) : null}
@@ -144,8 +151,8 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 2 },
   title: { ...auroraFont('semibold'), fontSize: 13, lineHeight: 17 },
   meta: { ...auroraFont('medium'), fontSize: 11.5, lineHeight: 15 },
-  hostRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
-  host: { ...auroraFont('semibold'), fontSize: 11.5 },
+  hostRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  host: { ...auroraFont('semibold'), fontSize: 11.5, flexShrink: 1 },
   open: { marginTop: 2 },
   citation: { ...auroraFont('medium'), fontSize: 12.5, lineHeight: 17 },
   unverified: { ...auroraFont('semibold'), fontSize: 11 },
