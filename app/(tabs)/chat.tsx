@@ -45,7 +45,10 @@ import { AudioMessagePlayer } from '../../src/components/chat/AudioMessagePlayer
 import { ChatComposer } from '../../src/components/chat/ChatComposer';
 import { ListItemSkeleton, ProfileShortcutButton, TabScreenWrapper } from '../../src/components/common';
 import { AuroraBackdrop } from '../../src/components/aurora';
-import { AiAssistantChatRow } from '../../src/components/ai-assistant/AiAssistantChatRow';
+import {
+  AiAssistantAllConversationsLink,
+  AiAssistantChatRow,
+} from '../../src/components/ai-assistant/AiAssistantChatRow';
 import {
   ChatAvatar,
   ChatCardFrame,
@@ -2109,9 +2112,15 @@ export default function ChatScreen() {
             </View>
 
             <View style={styles.listSection}>
-              <Text accessibilityRole="header" style={[styles.sectionTitle, styles.assistantSectionTitle]}>
-                Asistente
-              </Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.sectionTitle, styles.sectionTitleInRow, styles.assistantSectionTitle]}
+                >
+                  Asistente
+                </Text>
+                <AiAssistantAllConversationsLink onOpen={handleOpenAssistant} />
+              </View>
               <AiAssistantChatRow onOpen={handleOpenAssistant} />
               <Text style={styles.assistantNote}>
                 Respuestas automáticas con IA. Tu equipo no ve esta conversación.
@@ -2252,6 +2261,15 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
     },
     assistantSectionTitle: {
       color: aurora.tones.violet.tone,
+    },
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.sm,
+    },
+    sectionTitleInRow: {
+      marginBottom: 0,
     },
     assistantNote: {
       ...auroraFont('medium'),
