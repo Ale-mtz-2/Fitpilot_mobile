@@ -36,7 +36,8 @@ type CardComponent = React.ComponentType<{
  * keys are what the app announces as ui_capabilities.
  */
 export const AI_ASSISTANT_CARD_REGISTRY: Record<
-  AiAssistantKnownUiKey,
+  // The sources go with the text (AiAssistantSources), not as a card.
+  Exclude<AiAssistantKnownUiKey, 'source_list@1'>,
   { validate: (value: unknown) => unknown; Component: CardComponent }
 > = {
   'macro_rings@1': {

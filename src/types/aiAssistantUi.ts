@@ -204,6 +204,33 @@ export type LiftProgressPropsV1 = {
   exercises: LiftProgressItemV1[];
 };
 
+/** One reference of a general answer, checked against PubMed and Crossref. */
+export type AiAssistantSourceV1 = {
+  /** The number the answer uses for it: [1], [2]. */
+  n: number;
+  /** The line as the model wrote it, without the number. */
+  citation: string;
+  /** A matching record was found; only then are the fields below set. */
+  verified: boolean;
+  title: string | null;
+  /** "Kreider RB, Kalman DS, Antonio J, et al." */
+  authors: string | null;
+  journal: string | null;
+  year: number | null;
+  doi: string | null;
+  pmid: string | null;
+  /** https://doi.org/… or https://pubmed.ncbi.nlm.nih.gov/…/ */
+  url: string | null;
+};
+
+/**
+ * source_list@1: the references of a general answer. Not a card: it goes
+ * with the text, as tappable citations and the list of sources under it.
+ */
+export type SourceListPropsV1 = {
+  sources: AiAssistantSourceV1[];
+};
+
 export type AiAssistantUiPropsByComponent = {
   macro_rings: { 1: MacroRingsPropsV1 };
   meal_card: { 1: MealCardPropsV1 };
@@ -215,6 +242,7 @@ export type AiAssistantUiPropsByComponent = {
   daily_menu_choice: { 1: DailyMenuChoicePropsV1 };
   muscle_volume: { 1: MuscleVolumePropsV1 };
   lift_progress: { 1: LiftProgressPropsV1 };
+  source_list: { 1: SourceListPropsV1 };
 };
 
 export type AiAssistantUiComponent = keyof AiAssistantUiPropsByComponent;

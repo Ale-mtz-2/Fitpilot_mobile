@@ -100,6 +100,7 @@ describe('card validators', () => {
       'daily_menu_choice@1',
       'muscle_volume@1',
       'lift_progress@1',
+      'source_list@1',
     ]);
   });
 });

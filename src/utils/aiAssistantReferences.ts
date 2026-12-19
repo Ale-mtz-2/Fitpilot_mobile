@@ -77,3 +77,53 @@ export const splitAiAssistantDois = (text: string): AiAssistantReferencePiece[] 
   if (last < text.length) pieces.push({ kind: 'text', text: text.slice(last) });
   return pieces;
 };
+
+export type AiAssistantCitationPiece = { kind: 'text'; text: string } | { kind: 'cite'; n: number };
+
+// "[1]", "[2]" or "[1, 2]" at the end of a sentence; the space before it is
+// part of the marker, so the chip sits right after the word.
+const MARKER = /\s?\[(\d{1,2}(?:\s*[,;]\s*\d{1,2})*)\]/g;
+
+/** The answer's text cut into plain text and the citation numbers in it. */
+export const splitAiAssistantCitations = (text: string): AiAssistantCitationPiece[] => {
+  const pieces: AiAssistantCitationPiece[] = [];
+  let last = 0;
+  for (const match of text.matchAll(MARKER)) {
+    const start = match.index ?? 0;
+    if (start > last) pieces.push({ kind: 'text', text: text.slice(last, start) });
+    for (const n of match[1].split(/[,;]/)) {
+      pieces.push({ kind: 'cite', n: Number(n.trim()) });
+    }
+    last = start + match[0].length;
+  }
+  if (last < text.length) pieces.push({ kind: 'text', text: text.slice(last) });
+  return pieces;
+};
+
+type SourceLike = {
+  n: number;
+  verified: boolean;
+  authors: string | null;
+  journal: string | null;
+  year: number | null;
+};
+
+/** "Kreider 2017": the source as its citation chip names it. */
+export const aiAssistantSourceLabel = (source: SourceLike): string => {
+  const family = source.verified ? source.authors?.split(/[\s,]/)[0] : undefined;
+  const name = family || (source.verified ? source.journal : null);
+  if (!name) return `Fuente ${source.n}`;
+  const short = name.length > 24 ? `${name.slice(0, 23)}…` : name;
+  return source.year ? `${short} ${source.year}` : short;
+};
+
+/** "Kreider RB et al." from "Kreider RB, Kalman DS, Antonio J, et al." */
+export const aiAssistantSourceAuthors = (authors: string | null): string | null => {
+  if (!authors) return null;
+  const [first, ...rest] = authors.split(',').map((name) => name.trim());
+  return rest.length ? `${first} et al.` : first;
+};
+
+/** "doi.org" or "pubmed.ncbi.nlm.nih.gov": where the link opens. */
+export const aiAssistantSourceHost = (url: string | null): string | null =>
+  url ? (/^https?:\/\/([^/]+)/i.exec(url)?.[1] ?? null) : null;
