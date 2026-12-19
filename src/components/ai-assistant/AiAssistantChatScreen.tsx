@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,7 @@ import {
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { AuroraBackdrop } from '../aurora';
+import { AuroraBackdrop, useSheetHandoff } from '../aurora';
 import {
   ChatAvatar,
   ChatDateChip,
@@ -25,6 +25,10 @@ import {
   useChatComposerBottomPadding,
 } from '../chat-kit';
 import { AiAssistantBubble } from './AiAssistantBubble';
+import {
+  AiAssistantConversationMenu,
+  type AiAssistantMenuOption,
+} from './AiAssistantConversationMenu';
 import { AiAssistantAnswerActions } from './AiAssistantAnswerActions';
 import { AiAssistantComposer } from './AiAssistantComposer';
 import { useAuthStore } from '../../store/authStore';
@@ -136,28 +140,74 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
     );
   }, [deleteConversation]);
 
-  const handleMenu = useCallback(() => {
-    const options: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const sheetHandoff = useSheetHandoff();
+  const handleMenu = useCallback(() => setIsMenuOpen(true), []);
+  // Each option runs once the sheet has gone: iOS drops a screen or alert
+  // presented while a modal is still closing.
+  const fromMenu = useCallback(
+    (step: () => void) => () => {
+      setIsMenuOpen(false);
+      sheetHandoff.after(step);
+    },
+    [sheetHandoff],
+  );
+
+  const menuOptions = useMemo(() => {
+    const options: AiAssistantMenuOption[] = [];
+    // A conversation that already exists can start another; an empty new one cannot.
     if (activeConversationId) {
       options.push({
-        text: 'Compartir con mi profesional',
-        onPress: () =>
+        key: 'new',
+        label: 'Nueva conversación',
+        icon: 'add-circle-outline',
+        onPress: fromMenu(() => {
+          if (conversationId === null) {
+            // Already on the "new" screen: it only has to start over.
+            void openConversation(null);
+          } else {
+            router.replace('/ai-assistant/new');
+          }
+        }),
+      });
+    }
+    options.push({
+      key: 'all',
+      label: 'Ver todas las conversaciones',
+      icon: 'chatbubbles-outline',
+      // Back to the list when it is under this chat, else the list replaces it.
+      onPress: fromMenu(() => router.dismissTo('/ai-assistant')),
+    });
+    if (activeConversationId) {
+      options.push({
+        key: 'share',
+        label: 'Compartir con mi profesional',
+        icon: 'people-outline',
+        onPress: fromMenu(() =>
           router.push({
             pathname: '/ai-assistant/shares',
             params: { kind: 'conversation', conversationId: activeConversationId },
           }),
+        ),
       });
     }
     options.push({
-      text: 'Lo que el asistente recuerda',
-      onPress: () => router.push('/ai-assistant/memory'),
+      key: 'memory',
+      label: 'Lo que el asistente recuerda',
+      icon: 'bookmark-outline',
+      onPress: fromMenu(() => router.push('/ai-assistant/memory')),
     });
     if (activeConversationId) {
-      options.push({ text: 'Borrar conversación', style: 'destructive', onPress: handleDelete });
+      options.push({
+        key: 'delete',
+        label: 'Borrar conversación',
+        icon: 'trash-outline',
+        destructive: true,
+        onPress: fromMenu(handleDelete),
+      });
     }
-    options.push({ text: 'Cancelar', style: 'cancel' });
-    Alert.alert(conversation?.title ?? AI_ASSISTANT_UNTITLED, undefined, options);
-  }, [activeConversationId, conversation?.title, handleDelete]);
+    return options;
+  }, [activeConversationId, conversationId, fromMenu, handleDelete, openConversation]);
 
   const missingContext = describeUnavailableContext(lastContext);
 
@@ -174,6 +224,14 @@ export function AiAssistantChatScreen({ conversationId }: Props) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AuroraBackdrop width={400} height={360} palette="profile" />
+      {isServer ? (
+        <AiAssistantConversationMenu
+          visible={isMenuOpen}
+          title={conversation?.title ?? AI_ASSISTANT_UNTITLED}
+          options={menuOptions}
+          onClose={() => setIsMenuOpen(false)}
+        />
+      ) : null}
       <ChatHeader
         onBack={() => router.back()}
         avatar={<ChatAvatar identity="copilot" size={40} />}

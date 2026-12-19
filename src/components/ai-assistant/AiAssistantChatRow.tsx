@@ -69,7 +69,7 @@ export const AiAssistantChatRow = ({ onOpen }: Props) => {
       accessibilityLabel={`${ASSISTANT_NAME}. ${preview}`}
       accessibilityHint={
         mode === 'server'
-          ? 'Abre tu conversación más reciente. Mantén presionado para ver todas.'
+          ? 'Abre tu conversación más reciente'
           : 'Abre el chat con el asistente de IA'
       }
       style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
@@ -93,6 +93,36 @@ export const AiAssistantChatRow = ({ onOpen }: Props) => {
   );
 };
 
+/**
+ * "Ver todas" beside the Asistente heading of the Chat tab: the visible way
+ * to the list of conversations. Only when the server keeps several.
+ */
+export const AiAssistantAllConversationsLink = ({ onOpen }: Props) => {
+  const styles = useThemedStyles(createStyles);
+  const userId = useAuthStore((state) => state.user?.id);
+  const isServer = useAiAssistantStore(
+    (state) => state.isHydrated && state.userId === userId && state.mode === 'server',
+  );
+
+  const handlePress = useCallback(() => {
+    onOpen?.();
+    router.push('/ai-assistant');
+  }, [onOpen]);
+
+  if (!isServer) return null;
+  return (
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel="Ver todas las conversaciones con el asistente"
+      hitSlop={10}
+      style={({ pressed }) => [styles.allLink, pressed ? styles.rowPressed : null]}
+    >
+      <Text style={styles.allLinkText}>Ver todas</Text>
+    </Pressable>
+  );
+};
+
 // Matches the conversation rows of the Chat tab.
 const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
   const aurora = getAuroraTokens(theme.isDark);
@@ -110,6 +140,8 @@ const createStyles = (theme: ReturnType<typeof useAppTheme>['theme']) => {
       padding: 14,
     },
     rowPressed: { opacity: 0.76 },
+    allLink: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 4 },
+    allLinkText: { ...auroraFont('bold'), fontSize: 13, color: aurora.tones.violet.ink },
     content: { flex: 1, minWidth: 0 },
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
