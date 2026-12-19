@@ -10,9 +10,11 @@ import {
   stripAiAssistantCardLines,
 } from '../../utils/aiAssistantParts';
 import {
+  aiAssistantStreamingNote,
   groupAiAssistantCitations,
   splitAiAssistantCitations,
   splitAiAssistantReferences,
+  trimAiAssistantStreamingTail,
 } from '../../utils/aiAssistantReferences';
 import { formatChatTime } from '../../utils/chatKit';
 import {
@@ -29,6 +31,10 @@ import { AiAssistantMessageParts } from './AiAssistantMessageParts';
 import { AiAssistantReferences } from './AiAssistantReferences';
 import { AiAssistantSourceSheet } from './AiAssistantSourceSheet';
 import { AiAssistantSources } from './AiAssistantSources';
+import {
+  AiAssistantCitationPlaceholder,
+  AiAssistantSourcesPlaceholder,
+} from './AiAssistantSourcesPlaceholder';
 import { useTypewriter } from './useTypewriter';
 
 type Props = {
@@ -80,14 +86,24 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       () => (isUser ? null : splitAiAssistantReferences(visibleText)),
       [isUser, visibleText],
     );
-    const shownText = references ? references.body : visibleText;
-    // Checked sources arrive with the end of the answer; until the text is
-    // typed out the references stay a footnote and [1] a plain number.
+    // While it is typed out, a citation or heading still being written never
+    // shows as letters: it appears whole, as a tag or as the sources.
+    const shownText = references
+      ? references.body
+      : typing
+        ? trimAiAssistantStreamingTail(visibleText)
+        : visibleText;
+    // Checked sources arrive with the end of the answer. Until then a [1]
+    // holds an empty tag and the references empty cards; an answer whose
+    // sources could not be checked shows them as written once it is typed out.
     const sources = useMemo(
       () => (isUser ? [] : getAiAssistantSources(message.parts)),
       [isUser, message.parts],
     );
     const showSources = sources.length > 0 && !typing;
+    // "Referencias: no tengo una fuente…" names no source: it stays text.
+    const referencesPending =
+      typing && references !== null && (references.items.length > 0 || !references.heading);
     const [openSources, setOpenSources] = useState<AiAssistantSourceV1[]>([]);
     const textPieces = useMemo(
       () => groupAiAssistantCitations(splitAiAssistantCitations(shownText)),
@@ -146,11 +162,19 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
                 >
                   {textPieces.map((piece, index) => {
                     if (piece.kind === 'text') return piece.text;
-                    const cited = showSources
+                    const cited = sources.length
                       ? piece.ns
                           .map((n) => sources.find((entry) => entry.n === n && entry.verified))
                           .filter((entry): entry is AiAssistantSourceV1 => entry !== undefined)
                       : [];
+                    if (!cited.length && typing && !sources.length) {
+                      return (
+                        <React.Fragment key={index}>
+                          {' '}
+                          <AiAssistantCitationPlaceholder ns={piece.ns} />
+                        </React.Fragment>
+                      );
+                    }
                     if (!cited.length) {
                       return (
                         <Text key={index} style={[styles.cite, { color: aurora.muted }]}>
@@ -175,6 +199,13 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
                 <AiAssistantSources
                   sources={sources}
                   note={references?.note ?? null}
+                  flush={!hasText}
+                />
+              ) : referencesPending && references ? (
+                <AiAssistantSourcesPlaceholder
+                  count={references.items.length}
+                  note={aiAssistantStreamingNote(references.note)}
+                  typing={typing}
                   flush={!hasText}
                 />
               ) : references ? (

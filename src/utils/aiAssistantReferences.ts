@@ -167,3 +167,36 @@ type SiteLike = {
  */
 export const aiAssistantSourceSiteName = (source: SiteLike): string | null =>
   source.site_name || source.site || aiAssistantSourceHost(source.url);
+
+// While the answer is typed out, its end can hold a citation that is only
+// half written ("[", "[1", "[1, ") or the first letters of "Referencias:".
+const PARTIAL_MARKER = /\s?\[(?:\d{1,2}(?:\s*[,;]\s*\d{0,2})*)?$/;
+const HEADING_WORD = 'referencias:';
+
+/**
+ * The text being typed, without a citation or a "Referencias:" heading that
+ * is still being written at its end: those show as a tag and as the sources,
+ * never as letters appearing one by one.
+ */
+export const trimAiAssistantStreamingTail = (text: string): string => {
+  const trimmed = text.replace(PARTIAL_MARKER, '');
+  const lastBreak = trimmed.lastIndexOf('\n');
+  const lastLine = trimmed
+    .slice(lastBreak + 1)
+    .trim()
+    .toLowerCase();
+  if (lastLine && HEADING_WORD.startsWith(lastLine)) {
+    return trimmed.slice(0, lastBreak + 1).replace(/\s+$/, '');
+  }
+  return trimmed;
+};
+
+// A "- " line of the list whose text has not arrived yet.
+const PARTIAL_ITEM = /^\s*[-•*]\s*$/;
+
+/**
+ * The note under the references while it is typed out, or null while it is
+ * only the dash of the next reference.
+ */
+export const aiAssistantStreamingNote = (note: string | null): string | null =>
+  note && !PARTIAL_ITEM.test(note) ? note : null;
