@@ -93,6 +93,8 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
       () => groupAiAssistantCitations(splitAiAssistantCitations(shownText)),
       [shownText],
     );
+    // An answer that is only its references has no text to show above them.
+    const hasText = shownText.trim().length > 0 || (typing && !references);
     const time = formatChatTime(message.createdAt);
 
     useEffect(() => {
@@ -134,45 +136,49 @@ export const AiAssistantBubble: React.FC<Props> = React.memo(
             <ChatTypingDots identity="copilot" label="El asistente está escribiendo" />
           ) : (
             <>
-              <Text
-                selectable
-                onPress={typing ? skip : undefined}
-                style={[bubbleStyles.text, bubbleStyles.textReceived]}
-                accessibilityLabel={`Asistente: ${content}`}
-                accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
-              >
-                {textPieces.map((piece, index) => {
-                  if (piece.kind === 'text') return piece.text;
-                  const cited = showSources
-                    ? piece.ns
-                        .map((n) => sources.find((entry) => entry.n === n && entry.verified))
-                        .filter((entry): entry is AiAssistantSourceV1 => entry !== undefined)
-                    : [];
-                  if (!cited.length) {
+              {hasText ? (
+                <Text
+                  selectable
+                  onPress={typing ? skip : undefined}
+                  style={[bubbleStyles.text, bubbleStyles.textReceived]}
+                  accessibilityLabel={`Asistente: ${content}`}
+                  accessibilityHint={typing ? 'Toca para ver la respuesta completa' : undefined}
+                >
+                  {textPieces.map((piece, index) => {
+                    if (piece.kind === 'text') return piece.text;
+                    const cited = showSources
+                      ? piece.ns
+                          .map((n) => sources.find((entry) => entry.n === n && entry.verified))
+                          .filter((entry): entry is AiAssistantSourceV1 => entry !== undefined)
+                      : [];
+                    if (!cited.length) {
+                      return (
+                        <Text key={index} style={[styles.cite, { color: aurora.muted }]}>
+                          {` [${piece.ns.join(', ')}]`}
+                        </Text>
+                      );
+                    }
                     return (
-                      <Text key={index} style={[styles.cite, { color: aurora.muted }]}>
-                        {` [${piece.ns.join(', ')}]`}
-                      </Text>
+                      <React.Fragment key={index}>
+                        {' '}
+                        <AiAssistantCitationTag
+                          sources={cited}
+                          onPress={() => setOpenSources(cited)}
+                        />
+                      </React.Fragment>
                     );
-                  }
-                  return (
-                    <React.Fragment key={index}>
-                      {' '}
-                      <AiAssistantCitationTag
-                        sources={cited}
-                        onPress={() => setOpenSources(cited)}
-                      />
-                    </React.Fragment>
-                  );
-                })}
-                {typing && !references ? (
-                  <Text style={{ color: aurora.muted }}> ▍</Text>
-                ) : null}
-              </Text>
+                  })}
+                  {typing && !references ? <Text style={{ color: aurora.muted }}> ▍</Text> : null}
+                </Text>
+              ) : null}
               {showSources ? (
-                <AiAssistantSources sources={sources} note={references?.note ?? null} />
+                <AiAssistantSources
+                  sources={sources}
+                  note={references?.note ?? null}
+                  flush={!hasText}
+                />
               ) : references ? (
-                <AiAssistantReferences references={references} typing={typing} />
+                <AiAssistantReferences references={references} typing={typing} flush={!hasText} />
               ) : null}
               <AiAssistantSourceSheet sources={openSources} onClose={() => setOpenSources([])} />
               {typing ? null : (

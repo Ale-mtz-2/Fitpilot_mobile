@@ -11,10 +11,12 @@ type Props = {
   references: References;
   /** Text is still arriving: show the cursor at the end. */
   typing?: boolean;
+  /** True when nothing sits above the footnote, so it needs no divider. */
+  flush?: boolean;
 };
 
 /** The references of a general answer, as a footnote with tappable DOIs. */
-export const AiAssistantReferences: React.FC<Props> = ({ references, typing = false }) => {
+export const AiAssistantReferences: React.FC<Props> = ({ references, typing = false, flush = false }) => {
   const { theme } = useAppTheme();
   const aurora = getAuroraTokens(theme.isDark);
   const lastLine = references.note ? 'note' : 'items';
@@ -41,7 +43,10 @@ export const AiAssistantReferences: React.FC<Props> = ({ references, typing = fa
   );
 
   return (
-    <View style={[styles.wrap, { borderTopColor: aurora.border }]} accessibilityLabel="Referencias">
+    <View
+      style={[styles.wrap, { borderTopColor: aurora.border }, flush && styles.flush]}
+      accessibilityLabel="Referencias"
+    >
       <Text style={[styles.label, { color: aurora.muted }]}>
         Referencias{references.heading ? `: ${references.heading}` : ''}
         {typing && !references.items.length && !references.note ? ' ▍' : null}
@@ -60,6 +65,7 @@ export const AiAssistantReferences: React.FC<Props> = ({ references, typing = fa
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 8, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 3 },
+  flush: { marginTop: 0, paddingTop: 0, borderTopWidth: 0 },
   label: { ...auroraFont('bold'), fontSize: 12, letterSpacing: 0.2 },
   item: { ...auroraFont('medium'), fontSize: 12.5, lineHeight: 17 },
   doi: { ...auroraFont('semibold'), textDecorationLine: 'underline' },

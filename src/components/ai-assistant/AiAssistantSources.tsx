@@ -13,6 +13,8 @@ type Props = {
   sources: AiAssistantSourceV1[];
   /** What followed the references, usually the reminder to see a professional. */
   note: string | null;
+  /** True when nothing sits above the list, so it needs no divider. */
+  flush?: boolean;
 };
 
 const openSource = (url: string | null) => {
@@ -23,12 +25,15 @@ const openSource = (url: string | null) => {
  * The answer's sources under its text. A verified one opens its article; one
  * that could not be checked shows as the model wrote it, marked as such.
  */
-export const AiAssistantSources: React.FC<Props> = ({ sources, note }) => {
+export const AiAssistantSources: React.FC<Props> = ({ sources, note, flush = false }) => {
   const aurora = useAurora();
   const blue = aurora.tones.blue;
 
   return (
-    <View style={[styles.wrap, { borderTopColor: aurora.border }]} accessibilityLabel="Fuentes">
+    <View
+      style={[styles.wrap, { borderTopColor: aurora.border }, flush && styles.flush]}
+      accessibilityLabel="Fuentes"
+    >
       <Text style={[styles.label, { color: aurora.muted }]}>Fuentes</Text>
       {sources.map((source) => {
         const meta = [aiAssistantSourceAuthors(source.authors), source.journal, source.year]
@@ -118,6 +123,7 @@ export const AiAssistantSources: React.FC<Props> = ({ sources, note }) => {
 };
 
 const styles = StyleSheet.create({
+  flush: { marginTop: 0, paddingTop: 0, borderTopWidth: 0 },
   wrap: {
     marginTop: 8,
     paddingTop: 8,
