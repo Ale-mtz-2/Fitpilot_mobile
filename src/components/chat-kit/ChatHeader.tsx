@@ -50,6 +50,8 @@ type Props = {
   subtitle: string;
   /** Marks the copilot: an "IA" tag after the subtitle. */
   showAiBadge?: boolean;
+  /** A tap on the IA tag, e.g. to show the full AI notice again. */
+  onAiBadgePress?: () => void;
   /** Usually a ChatHeaderButton with the conversation's options. */
   right?: React.ReactNode;
 };
@@ -62,6 +64,7 @@ export const ChatHeader: React.FC<Props> = ({
   title,
   subtitle,
   showAiBadge = false,
+  onAiBadgePress,
   right,
 }) => {
   const aurora = useAurora();
@@ -79,7 +82,19 @@ export const ChatHeader: React.FC<Props> = ({
           <Text style={[styles.subtitle, { color: aurora.faint }]} numberOfLines={1}>
             {subtitle}
           </Text>
-          {showAiBadge ? <ChatAiBadge /> : null}
+          {showAiBadge && onAiBadgePress ? (
+            <Pressable
+              onPress={onAiBadgePress}
+              accessibilityRole="button"
+              accessibilityLabel="Sobre las respuestas con IA"
+              hitSlop={12}
+              style={({ pressed }) => (pressed ? styles.pressed : null)}
+            >
+              <ChatAiBadge />
+            </Pressable>
+          ) : showAiBadge ? (
+            <ChatAiBadge />
+          ) : null}
         </View>
       </View>
       {right}
